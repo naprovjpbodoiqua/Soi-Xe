@@ -1,0 +1,1205 @@
+package com.namanh.soxe.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.TableView
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.namanh.soxe.data.CarSettings
+import com.namanh.soxe.data.ExpenseCategoryEntity
+import com.namanh.soxe.data.ExpenseEntity
+import com.namanh.soxe.data.LocationHelper
+import com.namanh.soxe.data.RefuelEntity
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+
+private sealed class TimelineRow(val dateMillis: Long) {
+    class Refuel(val item: RefuelEntity) : TimelineRow(item.dateMillis)
+    class Expense(val item: ExpenseEntity) : TimelineRow(item.dateMillis)
+}
+
+@Composable
+fun TimelineScreen(
+    state: MainUiState,
+    onEditRefuel: (RefuelEntity) -> Unit,
+    onDeleteRefuel: (RefuelEntity) -> Unit,
+    onEditExpense: (ExpenseEntity) -> Unit,
+    onDeleteExpense: (ExpenseEntity) -> Unit,
+    onPreviewReceipt: (String) -> Unit
+) {
+    var filter by remember { mutableStateOf(0) }
+    var query by remember { mutableStateOf("") }
+
+    val categoryColorMap = remember(state.categories) {
+        state.categories.associate { it.name to Color(it.colorHex) }
+    }
+
+    val groupedByMonth = remember(state.refuels, state.expenses, filter, query) {
+        val list = buildList {
+            if (filter != 2) addAll(state.refuels.map { TimelineRow.Refuel(it) })
+            if (filter != 1) addAll(state.expenses.map { TimelineRow.Expense(it) })
+        }.sortedByDescending { it.dateMillis }
+
+        val q = query.trim().lowercase()
+        val filtered = if (q.isEmpty()) list
+        else list.filter {
+            when (it) {
+                is TimelineRow.Refuel -> it.item.station.lowercase().contains(q) || "đổ xăng".contains(q)
+                is TimelineRow.Expense -> it.item.title.lowercase().contains(q) ||
+                    it.item.categoryName.lowercase().contains(q) ||
+                    it.item.location.lowercase().contains(q)
+            }
+        }
+
+        val fmt = SimpleDateFormat("'Tháng' MM / yyyy", Locale("vi", "VN"))
+        filtered.groupBy { fmt.format(Date(it.dateMillis)) }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DrivvoColors.Background)
+    ) {
+        Surface(color = Color.White, shadowElevation = 1.dp) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Tất cả", "Đổ xăng", "Chi phí").forEachIndexed { idx, label ->
+                        FilterChip(
+                            selected = filter == idx,
+                            onClick = { filter = idx },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Tìm trạm xăng, bảo dưỡng, vị trí...") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp)
+                )
+            }
+        }
+
+        if (groupedByMonth.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxSize().padding(32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "Chưa có nhật ký nào.\nBấm nút + màu cam ở góc dưới để thêm Đổ xăng hoặc Chi phí.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DrivvoColors.TextSecondary
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 88.dp)
+            ) {
+                groupedByMonth.forEach { (monthLabel, rows) ->
+                    item(key = "hdr_$monthLabel") {
+                        Text(
+                            text = monthLabel.uppercase(),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = DrivvoColors.BluePrimary,
+                            modifier = Modifier.padding(start = 48.dp, top = 8.dp, bottom = 8.dp)
+                        )
+                    }
+
+                    items(rows) { row ->
+                        val catColor = if (row is TimelineRow.Expense) {
+                            categoryColorMap[row.item.categoryName] ?: DrivvoColors.ExpenseOrange
+                        } else {
+                            DrivvoColors.BluePrimary
+                        }
+                        TimelineItemCard(
+                            row = row,
+                            accentColor = catColor,
+                            metrics = if (row is TimelineRow.Refuel) state.fuelStats.metricsByRefuelId[row.item.id] else null,
+                            onEditRefuel = onEditRefuel,
+                            onDeleteRefuel = onDeleteRefuel,
+                            onEditExpense = onEditExpense,
+                            onDeleteExpense = onDeleteExpense,
+                            onPreviewReceipt = onPreviewReceipt
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimelineItemCard(
+    row: TimelineRow,
+    accentColor: Color,
+    metrics: RefuelItemMetrics?,
+    onEditRefuel: (RefuelEntity) -> Unit,
+    onDeleteRefuel: (RefuelEntity) -> Unit,
+    onEditExpense: (ExpenseEntity) -> Unit,
+    onDeleteExpense: (ExpenseEntity) -> Unit,
+    onPreviewReceipt: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val isRefuel = row is TimelineRow.Refuel
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val x = 22.dp.toPx()
+                drawLine(
+                    color = DrivvoColors.Divider,
+                    start = Offset(x, 0f),
+                    end = Offset(x, size.height),
+                    strokeWidth = 2.dp.toPx()
+                )
+            }
+    ) {
+        Box(
+            contentAlignment = Alignment.TopCenter,
+            modifier = Modifier
+                .width(44.dp)
+                .padding(top = 12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(accentColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isRefuel) Icons.Default.LocalGasStation else Icons.Default.Build,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.width(6.dp))
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .weight(1f)
+                .padding(bottom = 8.dp)
+                .clickable {
+                    when (row) {
+                        is TimelineRow.Refuel -> onEditRefuel(row.item)
+                        is TimelineRow.Expense -> onEditExpense(row.item)
+                    }
+                }
+        ) {
+            when (row) {
+                is TimelineRow.Refuel -> {
+                    val r = row.item
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Đổ xăng • ${formatDecimal(r.liters, 2)} L",
+                                fontWeight = FontWeight.Bold,
+                                color = DrivvoColors.TextPrimary
+                            )
+                            Text(
+                                formatVnd(r.totalCost),
+                                fontWeight = FontWeight.Bold,
+                                color = DrivvoColors.BluePrimary
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "${formatDate(r.dateMillis)} • ODO ${formatNumber(r.odometer)} km",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DrivvoColors.TextSecondary
+                        )
+
+                        if (r.station.isNotBlank() || (r.latitude != null && r.longitude != null)) {
+                            Spacer(Modifier.height(6.dp))
+                            AssistChip(
+                                onClick = {
+                                    LocationHelper.openInGoogleMaps(context, r.latitude, r.longitude, r.station)
+                                },
+                                label = {
+                                    Text(
+                                        r.station.ifBlank { "Mở vị trí Google Maps" },
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.LocationOn,
+                                        contentDescription = "Google Maps",
+                                        tint = DrivvoColors.BluePrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            )
+                        }
+
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (metrics != null && (metrics.distanceKm != null || metrics.kmPerLiter != null)) {
+                                val prefix = if (metrics.isExactFullTank) "" else "~"
+                                val dist = metrics.distanceKm?.let { "+${formatNumber(it)} km" } ?: ""
+                                val eff = metrics.kmPerLiter?.let { "$prefix${formatDecimal(it)} km/L" } ?: ""
+                                val text = listOf(dist, eff).filter { it.isNotEmpty() }.joinToString(" • ")
+                                Surface(
+                                    color = DrivvoColors.EfficiencyLight,
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = text,
+                                        color = DrivvoColors.EfficiencyGreen,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    "${formatVnd(r.pricePerLiter)}/L",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DrivvoColors.TextSecondary
+                                )
+                            }
+
+                            IconButton(
+                                onClick = { onDeleteRefuel(r) },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = "Xoá",
+                                    tint = DrivvoColors.TextSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                is TimelineRow.Expense -> {
+                    val e = row.item
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                e.title,
+                                fontWeight = FontWeight.Bold,
+                                color = DrivvoColors.TextPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                formatVnd(e.amount),
+                                fontWeight = FontWeight.Bold,
+                                color = accentColor
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "${formatDate(e.dateMillis)} • ODO ${formatNumber(e.odometer)} km",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DrivvoColors.TextSecondary
+                        )
+
+                        if (e.location.isNotBlank() || (e.latitude != null && e.longitude != null)) {
+                            Spacer(Modifier.height(6.dp))
+                            AssistChip(
+                                onClick = {
+                                    LocationHelper.openInGoogleMaps(context, e.latitude, e.longitude, e.location)
+                                },
+                                label = {
+                                    Text(
+                                        e.location.ifBlank { "Mở vị trí Google Maps" },
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.LocationOn,
+                                        contentDescription = "Google Maps",
+                                        tint = accentColor,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            )
+                        }
+
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                color = accentColor.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = e.categoryName,
+                                    color = accentColor,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+
+                            Row {
+                                if (e.receiptImagePath != null) {
+                                    IconButton(
+                                        onClick = { onPreviewReceipt(e.receiptImagePath) },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Image,
+                                            contentDescription = "Xem hoá đơn",
+                                            tint = DrivvoColors.BluePrimary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { onDeleteExpense(e) },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Xoá",
+                                        tint = DrivvoColors.TextSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ReportsScreen(
+    state: MainUiState,
+    onSetStartDate: (Long) -> Unit,
+    onSetEndDate: (Long) -> Unit,
+    onApplyPreset: (DateRangePreset) -> Unit
+) {
+    val summary = state.rangeSummary
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DrivvoColors.Background),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 88.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Flexible Timestamp Range Card
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Khoảng thời gian tổng hợp",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        DateRangePreset.entries.forEach { preset ->
+                            AssistChip(
+                                onClick = { onApplyPreset(preset) },
+                                label = { Text(preset.label) }
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CalendarDateButton(
+                            dateMillis = state.displayStartMillis,
+                            onDateSelected = onSetStartDate,
+                            prefix = "Từ",
+                            modifier = Modifier.weight(1f)
+                        )
+                        CalendarDateButton(
+                            dateMillis = state.displayEndMillis,
+                            onDateSelected = onSetEndDate,
+                            prefix = "Đến",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 1. Drivvo Donut Chart Card
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    val rangeLabel = if (state.isAllTime) "Tất cả"
+                    else "${formatDate(state.displayStartMillis)} – ${formatDate(state.displayEndMillis)}"
+                    Text(
+                        "Cơ cấu chi phí ($rangeLabel)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "Tổng: ${formatVnd(summary.totalCost)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DrivvoColors.TextSecondary
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Box(
+                            modifier = Modifier.size(120.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val totalDouble = summary.totalCost.coerceAtLeast(1L).toDouble()
+                            val slices = summary.categoryBreakdown
+
+                            Canvas(modifier = Modifier.size(106.dp)) {
+                                drawArc(
+                                    color = DrivvoColors.Divider,
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    style = Stroke(width = 22f)
+                                )
+                                var currentAngle = -90f
+                                slices.forEach { slice ->
+                                    val sweep = if (summary.totalCost <= 0L) 0f
+                                    else ((slice.amount.toDouble() / totalDouble) * 360.0).toFloat()
+                                    if (sweep > 0f) {
+                                        drawArc(
+                                            color = Color(slice.colorHex),
+                                            startAngle = currentAngle,
+                                            sweepAngle = sweep,
+                                            useCenter = false,
+                                            style = Stroke(width = 22f, cap = StrokeCap.Butt)
+                                        )
+                                        currentAngle += sweep
+                                    }
+                                }
+                            }
+
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("Tổng", style = MaterialTheme.typography.labelSmall, color = DrivvoColors.TextSecondary)
+                                Text(
+                                    formatCompactVnd(summary.totalCost),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.width(16.dp))
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (summary.categoryBreakdown.isEmpty()) {
+                                Text(
+                                    "Chưa có chi phí trong khoảng thời gian này",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DrivvoColors.TextSecondary
+                                )
+                            } else {
+                                summary.categoryBreakdown.forEach { slice ->
+                                    val pct = if (summary.totalCost > 0L) {
+                                        ((slice.amount.toDouble() * 100.0) / summary.totalCost.toDouble()).roundToInt()
+                                    } else 0
+                                    val pctLabel = if (slice.amount > 0L && pct == 0) "<1%" else "$pct%"
+                                    LegendRow(
+                                        color = Color(slice.colorHex),
+                                        label = "${slice.name} ($pctLabel)",
+                                        amount = formatVnd(slice.amount)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Dynamic Daily / Monthly Stacked Bar Chart
+        item {
+            MonthlyBarChartCard(
+                title = state.barChartTitle,
+                bars = state.monthlyBars
+            )
+        }
+
+        // 3. Fuel Efficiency Trend Line Chart
+        item {
+            EfficiencyLineChartCard(points = state.rangeEfficiencySeries)
+        }
+
+        // 4. Distance & Fuel Efficiency Section
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        "Quãng đường & Tiêu hao trong kỳ",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    HorizontalDivider(color = DrivvoColors.Divider)
+                    ReportStatRow("Quãng đường đi được", "${formatNumber(summary.distanceKm)} km")
+                    ReportStatRow("Lượng xăng đã đổ", "${formatDecimal(summary.totalLiters, 2)} lít (${summary.refuelCount} lần)")
+                    ReportStatRow(
+                        "Trung bình 1 lít đi được",
+                        summary.avgKmPerLiter?.let { "${formatDecimal(it)} km/L" } ?: "—",
+                        highlightColor = DrivvoColors.EfficiencyGreen
+                    )
+                    ReportStatRow(
+                        "Định mức tiêu thụ",
+                        summary.avgKmPerLiter?.let { "${formatDecimal(100.0 / it)} L/100km" } ?: "—"
+                    )
+                }
+            }
+        }
+
+        // 5. All-time Summary
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Tổng cộng từ trước đến nay",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    HorizontalDivider(color = DrivvoColors.Divider)
+                    ReportStatRow("Tổng chi toàn bộ", formatVnd(state.totalSpend))
+                    ReportStatRow(
+                        "Hiệu suất trung bình toàn kỳ",
+                        state.fuelStats.avgKmPerLiter?.let { "${formatDecimal(it)} km/L" } ?: "—",
+                        highlightColor = DrivvoColors.EfficiencyGreen
+                    )
+                    ReportStatRow(
+                        "Chi phí xăng / km",
+                        state.fuelStats.costPerKm?.let { "${formatNumber(it)} đ/km" } ?: "—"
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MonthlyBarChartCard(
+    title: String,
+    bars: List<MonthlyBarPoint>
+) {
+    val maxTotal = (bars.maxOfOrNull { it.total } ?: 0L).coerceAtLeast(100_000L).toFloat()
+    val legendItems = remember(bars) {
+        bars.flatMap { it.slices }
+            .distinctBy { it.name }
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (legendItems.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    legendItems.forEach { item ->
+                        MiniLegend(Color(item.colorHex), item.name)
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+
+            if (bars.isEmpty()) {
+                Text(
+                    "Chưa có phát sinh chi phí trong khoảng thời gian đã chọn.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DrivvoColors.TextSecondary,
+                    modifier = Modifier.padding(vertical = 18.dp)
+                )
+            } else {
+                val useScroll = bars.size > 7
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(155.dp)
+                        .then(if (useScroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+                    horizontalArrangement = if (useScroll) Arrangement.spacedBy(14.dp) else Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    bars.forEach { bar ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Bottom,
+                            modifier = (if (useScroll) Modifier.width(44.dp) else Modifier.weight(1f)).fillMaxHeight()
+                        ) {
+                            if (bar.total > 0) {
+                                Text(
+                                    formatCompactVnd(bar.total),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = DrivvoColors.TextSecondary
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Box(
+                                modifier = Modifier.width(22.dp).weight(1f),
+                                contentAlignment = Alignment.BottomCenter
+                            ) {
+                                if (bar.total == 0L) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(4.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(DrivvoColors.Divider)
+                                    )
+                                } else {
+                                    val totalRatio = (bar.total / maxTotal).coerceIn(0.05f, 1f)
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .fillMaxHeight(totalRatio)
+                                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                    ) {
+                                        bar.slices.asReversed().forEach { slice ->
+                                            val w = (slice.amount.toFloat() / bar.total.toFloat()).coerceAtLeast(0.02f)
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .weight(w)
+                                                    .background(Color(slice.colorHex))
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(bar.label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EfficiencyLineChartCard(points: List<EfficiencyChartPoint>) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Xu hướng tiêu hao (km/L)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                points.lastOrNull()?.let { last ->
+                    Surface(color = DrivvoColors.EfficiencyLight, shape = RoundedCornerShape(8.dp)) {
+                        Text(
+                            "${formatDecimal(last.kmPerLiter)} km/L",
+                            color = DrivvoColors.EfficiencyGreen,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+
+            if (points.size < 2) {
+                Text(
+                    "Cần ít nhất 2 lần đổ xăng có ghi ODO để vẽ biểu đồ xu hướng km/L.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DrivvoColors.TextSecondary,
+                    modifier = Modifier.padding(vertical = 18.dp)
+                )
+            } else {
+                val minVal = (points.minOf { it.kmPerLiter } * 0.85).toFloat()
+                val maxVal = (points.maxOf { it.kmPerLiter } * 1.15).toFloat()
+                val range = (maxVal - minVal).coerceAtLeast(1f)
+
+                Canvas(modifier = Modifier.fillMaxWidth().height(130.dp)) {
+                    val padX = 16f
+                    val padY = 16f
+                    val w = size.width - padX * 2
+                    val h = size.height - padY * 2
+
+                    val coords = points.mapIndexed { idx, p ->
+                        val x = padX + (idx.toFloat() / (points.size - 1).coerceAtLeast(1)) * w
+                        val y = padY + h - ((p.kmPerLiter.toFloat() - minVal) / range) * h
+                        Offset(x, y)
+                    }
+
+                    val fillPath = Path().apply {
+                        moveTo(coords.first().x, size.height - padY)
+                        coords.forEach { lineTo(it.x, it.y) }
+                        lineTo(coords.last().x, size.height - padY)
+                        close()
+                    }
+                    drawPath(
+                        path = fillPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                DrivvoColors.EfficiencyGreen.copy(alpha = 0.25f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+
+                    val linePath = Path().apply {
+                        moveTo(coords.first().x, coords.first().y)
+                        coords.drop(1).forEach { lineTo(it.x, it.y) }
+                    }
+                    drawPath(
+                        path = linePath,
+                        color = DrivvoColors.EfficiencyGreen,
+                        style = Stroke(width = 6f, cap = StrokeCap.Round)
+                    )
+
+                    coords.forEach { pt ->
+                        drawCircle(color = Color.White, radius = 9f, center = pt)
+                        drawCircle(color = DrivvoColors.EfficiencyGreen, radius = 6f, center = pt)
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(formatDate(points.first().dateMillis), style = MaterialTheme.typography.labelSmall, color = DrivvoColors.TextSecondary)
+                    Text(formatDate(points.last().dateMillis), style = MaterialTheme.typography.labelSmall, color = DrivvoColors.TextSecondary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniLegend(color: Color, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(4.dp))
+        Text(text, style = MaterialTheme.typography.labelSmall, color = DrivvoColors.TextSecondary)
+    }
+}
+
+private fun formatCompactVnd(amount: Long): String {
+    return when {
+        amount >= 1_000_000L -> String.format(Locale("vi", "VN"), "%.1ftr", amount / 1_000_000.0)
+        amount >= 1_000L -> "${amount / 1_000L}k"
+        else -> amount.toString()
+    }
+}
+
+@Composable
+private fun LegendRow(color: Color, label: String, amount: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(8.dp))
+        Column {
+            Text(label, style = MaterialTheme.typography.bodySmall, color = DrivvoColors.TextSecondary)
+            Text(amount, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun ReportStatRow(label: String, value: String, highlightColor: Color = DrivvoColors.TextPrimary) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = DrivvoColors.TextSecondary)
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = highlightColor)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(
+    state: MainUiState,
+    onSaveSettings: (CarSettings) -> Unit,
+    onSyncPetrolimexPrice: (String, Int) -> Unit,
+    onAddCategory: (String, Long) -> Unit,
+    onUpdateCategoryColor: (ExpenseCategoryEntity, Long) -> Unit,
+    onDeleteCategory: (ExpenseCategoryEntity) -> Unit,
+    onBackupDriveZip: () -> Unit,
+    onRestoreDriveZip: () -> Unit,
+    onExportCsv: () -> Unit
+) {
+    var carName by remember(state.settings) { mutableStateOf(state.settings.carName) }
+    var plate by remember(state.settings) { mutableStateOf(state.settings.plate) }
+    var fuelType by remember(state.settings) { mutableStateOf(state.settings.fuelType) }
+    var fuelRegion by remember(state.settings) { mutableStateOf(state.settings.fuelRegion) }
+    var odometer by remember(state.settings) { mutableStateOf(state.settings.currentOdometer.toString()) }
+    var defaultPrice by remember(state.settings) { mutableStateOf(state.settings.defaultFuelPrice.toString()) }
+
+    var newCategory by remember { mutableStateOf("") }
+    var newCategoryColor by remember { mutableLongStateOf(CATEGORY_COLOR_PALETTE.first()) }
+    var pickNewColor by remember { mutableStateOf(false) }
+    var editingColorForCat by remember { mutableStateOf<ExpenseCategoryEntity?>(null) }
+
+    val fuelPresets = listOf("RON 95-III", "RON 95-V", "E5 RON 92", "Dầu DO 0,05S", "Dầu DO 0,001S")
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DrivvoColors.Background),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = DrivvoColors.BluePrimary)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Thông tin xe & Giá Petrolimex", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = carName, onValueChange = { carName = it }, label = { Text("Tên xe") }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(value = plate, onValueChange = { plate = it }, label = { Text("Biển số") }, modifier = Modifier.weight(1f), singleLine = true)
+                    }
+
+                    Text("Loại nhiên liệu", style = MaterialTheme.typography.labelMedium, color = DrivvoColors.TextSecondary)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        fuelPresets.forEach { preset ->
+                            FilterChip(
+                                selected = fuelType.equals(preset, ignoreCase = true) ||
+                                    (preset == "RON 95-III" && fuelType.equals("Xăng A95", ignoreCase = true)),
+                                onClick = { fuelType = preset },
+                                label = { Text(preset) }
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Vùng giá:", style = MaterialTheme.typography.labelMedium, color = DrivvoColors.TextSecondary)
+                        FilterChip(
+                            selected = fuelRegion == 1,
+                            onClick = { fuelRegion = 1 },
+                            label = { Text("Vùng 1") }
+                        )
+                        FilterChip(
+                            selected = fuelRegion == 2,
+                            onClick = { fuelRegion = 2 },
+                            label = { Text("Vùng 2") }
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = odometer,
+                            onValueChange = { odometer = it },
+                            label = { Text("ODO hiện tại (km)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = defaultPrice,
+                            onValueChange = { defaultPrice = it },
+                            label = { Text("Giá xăng (đ/L)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = { onSyncPetrolimexPrice(fuelType, fuelRegion) },
+                        enabled = !state.isSyncingPrice,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (state.isSyncingPrice) "Đang lấy giá Petrolimex..." else "Cập nhật giá Petrolimex")
+                    }
+
+                    if (state.settings.lastPriceSyncMillis > 0L) {
+                        Text(
+                            "Petrolimex: ${state.settings.lastSyncedFuelLabel} (${formatDate(state.settings.lastPriceSyncMillis)})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DrivvoColors.EfficiencyGreen
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            onSaveSettings(
+                                state.settings.copy(
+                                    carName = carName.trim().ifEmpty { "Ô tô của tôi" },
+                                    plate = plate.trim().uppercase(),
+                                    fuelType = fuelType.trim().ifEmpty { "RON 95-III" },
+                                    fuelRegion = fuelRegion,
+                                    currentOdometer = odometer.toLongOrNull() ?: state.settings.currentOdometer,
+                                    defaultFuelPrice = defaultPrice.toLongOrNull() ?: state.settings.defaultFuelPrice
+                                )
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Lưu cấu hình xe") }
+                }
+            }
+        }
+
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Danh mục chi phí (Chạm để đổi màu)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        state.categories.forEach { cat ->
+                            InputChip(
+                                selected = false,
+                                onClick = { editingColorForCat = cat },
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(cat.colorHex))
+                                    )
+                                },
+                                label = { Text(cat.name) },
+                                trailingIcon = {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Xoá",
+                                        modifier = Modifier.size(16.dp).clickable { onDeleteCategory(cat) }
+                                    )
+                                }
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(Color(newCategoryColor))
+                                .border(2.dp, DrivvoColors.Divider, CircleShape)
+                                .clickable { pickNewColor = true }
+                        )
+                        OutlinedTextField(
+                            value = newCategory,
+                            onValueChange = { newCategory = it },
+                            label = { Text("Thêm danh mục mới") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                        Button(onClick = {
+                            onAddCategory(newCategory, newCategoryColor)
+                            newCategory = ""
+                        }) { Text("Thêm") }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Sao lưu Google Drive & Xuất Excel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Chọn trực tiếp thư mục Google Drive trong trình quản lý tệp của Android để lưu hoặc khôi phục toàn bộ dữ liệu + ảnh hoá đơn.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DrivvoColors.TextSecondary
+                    )
+                    Button(onClick = onBackupDriveZip, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Backup, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Sao lưu toàn bộ (.zip) lên Drive")
+                    }
+                    OutlinedButton(onClick = onRestoreDriveZip, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Restore, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Khôi phục từ tệp (.zip)")
+                    }
+                    AssistChip(
+                        onClick = onExportCsv,
+                        label = { Text("Xuất báo cáo Excel (.csv)") },
+                        leadingIcon = { Icon(Icons.Default.TableView, contentDescription = null) }
+                    )
+                }
+            }
+        }
+    }
+
+    editingColorForCat?.let { cat ->
+        CategoryColorPickerDialog(
+            categoryName = cat.name,
+            initialColorHex = cat.colorHex,
+            onDismiss = { editingColorForCat = null },
+            onColorSelected = { hex ->
+                onUpdateCategoryColor(cat, hex)
+                editingColorForCat = null
+            }
+        )
+    }
+
+    if (pickNewColor) {
+        CategoryColorPickerDialog(
+            categoryName = "Danh mục mới",
+            initialColorHex = newCategoryColor,
+            onDismiss = { pickNewColor = false },
+            onColorSelected = { hex ->
+                newCategoryColor = hex
+                pickNewColor = false
+            }
+        )
+    }
+}
