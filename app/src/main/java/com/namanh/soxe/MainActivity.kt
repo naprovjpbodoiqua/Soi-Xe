@@ -11,6 +11,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,8 +37,10 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -286,9 +289,17 @@ fun SoXeRoot(vm: MainViewModel = viewModel()) {
                                     lastMainTab = tab
                                     tab = 2
                                 }
-                                .padding(vertical = 4.dp)
+                                .padding(vertical = 4.dp, horizontal = 2.dp)
                         ) {
-                            Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = Color.White)
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color.White.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                            }
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -296,12 +307,35 @@ fun SoXeRoot(vm: MainViewModel = viewModel()) {
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
-                                Text(
-                                    "${state.settings.plate} • ${formatNumber(state.settings.currentOdometer)} km",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.85f)
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = Color.White.copy(alpha = 0.18f)
+                                    ) {
+                                        Text(
+                                            state.settings.plate,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    Text(
+                                        "${formatNumber(state.settings.currentOdometer)} km",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White.copy(alpha = 0.88f)
+                                    )
+                                }
                             }
+                            Icon(
+                                Icons.Default.Settings,
+                                contentDescription = "Cài đặt",
+                                tint = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.padding(end = 10.dp).size(20.dp)
+                            )
                         }
                     }
                 }
@@ -310,39 +344,41 @@ fun SoXeRoot(vm: MainViewModel = viewModel()) {
         snackbarHost = { SnackbarHost(snackbarHost) },
         bottomBar = {
             Box(modifier = Modifier.fillMaxWidth()) {
-                NavigationBar(
-                    containerColor = Color.White,
-                    tonalElevation = 4.dp,
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                ) {
-                    NavigationBarItem(
-                        selected = tab == 0,
-                        onClick = { tab = 0 },
-                        icon = { Icon(Icons.Default.Timeline, contentDescription = null) },
-                        label = { Text("Timeline") }
-                    )
+                Column(modifier = Modifier.align(Alignment.BottomCenter)) {
+                    HorizontalDivider(color = DrivvoColors.Divider)
+                    NavigationBar(
+                        containerColor = Color.White,
+                        tonalElevation = 0.dp
+                    ) {
+                        NavigationBarItem(
+                            selected = tab == 0,
+                            onClick = { tab = 0 },
+                            icon = { Icon(Icons.Default.Timeline, contentDescription = null) },
+                            label = { Text("Timeline") }
+                        )
 
-                    Spacer(modifier = Modifier.weight(1f))
+                        Spacer(modifier = Modifier.weight(1f))
 
-                    NavigationBarItem(
-                        selected = tab == 1,
-                        onClick = { tab = 1 },
-                        icon = { Icon(Icons.Default.BarChart, contentDescription = null) },
-                        label = { Text("Báo cáo") }
-                    )
+                        NavigationBarItem(
+                            selected = tab == 1,
+                            onClick = { tab = 1 },
+                            icon = { Icon(Icons.Default.BarChart, contentDescription = null) },
+                            label = { Text("Báo cáo") }
+                        )
+                    }
                 }
 
                 // Raised rounded-square '+' button protruding above the footer
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = DrivvoColors.ExpenseOrange,
-                    shadowElevation = 8.dp,
+                    shadowElevation = 6.dp,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .offset(y = (-18).dp)
-                        .size(58.dp)
-                        .border(3.dp, Color.White, RoundedCornerShape(18.dp))
-                        .clip(RoundedCornerShape(18.dp))
+                        .size(56.dp)
+                        .border(3.dp, Color.White, RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .clickable { showAddSheet = true }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -350,7 +386,7 @@ fun SoXeRoot(vm: MainViewModel = viewModel()) {
                             imageVector = Icons.Default.Add,
                             contentDescription = "Thêm mới",
                             tint = Color.White,
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(28.dp)
                         )
                     }
                 }
@@ -420,8 +456,9 @@ fun SoXeRoot(vm: MainViewModel = viewModel()) {
                     fontWeight = FontWeight.Bold
                 )
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = DrivvoColors.BlueLight,
+                    border = BorderStroke(1.dp, DrivvoColors.BluePrimary.copy(alpha = 0.2f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
@@ -452,8 +489,9 @@ fun SoXeRoot(vm: MainViewModel = viewModel()) {
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = DrivvoColors.ExpenseLight,
+                    border = BorderStroke(1.dp, DrivvoColors.ExpenseOrange.copy(alpha = 0.2f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {

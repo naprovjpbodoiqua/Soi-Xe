@@ -6,29 +6,33 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.Button
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -161,43 +165,55 @@ fun DrivvoMapPickerDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = true
+            decorFitsSystemWindows = false
         )
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .systemBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 18.dp),
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 16.dp, vertical = 24.dp),
             contentAlignment = Alignment.Center
         ) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.88f),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface
+                    .fillMaxHeight(0.82f),
+                shape = RoundedCornerShape(24.dp),
+                shadowElevation = 12.dp,
+                color = Color.White
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                // Top Bar
+                // Top Bar (Figma clean light header with icon badge)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(DrivvoColors.BluePrimary)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .background(Color.White)
+                        .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(DrivvoColors.BluePrimary.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Map, contentDescription = null, tint = DrivvoColors.BluePrimary)
+                    }
                     Text(
                         "Kéo bản đồ để chọn vị trí",
-                        color = Color.White,
+                        color = DrivvoColors.TextPrimary,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Đóng", tint = Color.White)
+                        Icon(Icons.Default.Close, contentDescription = "Đóng", tint = DrivvoColors.TextSecondary)
                     }
                 }
+                HorizontalDivider(color = DrivvoColors.Divider)
 
                 // Native Map with Fixed Center Pin
                 Box(
@@ -277,12 +293,17 @@ fun DrivvoMapPickerDialog(
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        TextButton(onClick = onDismiss) { Text("Huỷ") }
-                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(
+                            onClick = onDismiss,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(44.dp)
+                        ) { Text("Huỷ") }
                         Button(
                             enabled = !isConfirming,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1.4f).height(44.dp),
                             onClick = {
                                 isConfirming = true
                                 scope.launch {

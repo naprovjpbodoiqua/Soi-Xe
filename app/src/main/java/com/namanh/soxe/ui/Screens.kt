@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -135,7 +136,7 @@ fun TimelineScreen(
             .fillMaxSize()
             .background(DrivvoColors.Background)
     ) {
-        Surface(color = Color.White, shadowElevation = 1.dp) {
+        Surface(color = Color.White) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Tất cả", "Đổ xăng", "Chi phí").forEachIndexed { idx, label ->
@@ -154,10 +155,11 @@ fun TimelineScreen(
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(14.dp)
                 )
             }
         }
+        HorizontalDivider(color = DrivvoColors.Divider)
 
         if (groupedByMonth.isEmpty()) {
             Box(
@@ -569,10 +571,12 @@ fun ReportsScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        "Tổng: ${formatVnd(summary.totalCost)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = DrivvoColors.TextSecondary,
+                        formatVnd(summary.totalCost),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = DrivvoColors.BluePrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1004,6 +1008,36 @@ private fun ReportStatRow(label: String, value: String, highlightColor: Color = 
     }
 }
 
+@Composable
+private fun SectionHeader(
+    icon: ImageVector,
+    tint: Color,
+    title: String
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(tint.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = DrivvoColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
@@ -1056,11 +1090,11 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = DrivvoColors.BluePrimary)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Thông tin xe & Giá Petrolimex", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    }
+                    SectionHeader(
+                        icon = Icons.Default.DirectionsCar,
+                        tint = DrivvoColors.BluePrimary,
+                        title = "Thông tin xe & Giá Petrolimex"
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = carName, onValueChange = { carName = it }, label = { Text("Tên xe") }, modifier = Modifier.weight(1f), singleLine = true)
                         OutlinedTextField(value = plate, onValueChange = { plate = it }, label = { Text("Biển số") }, modifier = Modifier.weight(1f), singleLine = true)
@@ -1165,11 +1199,11 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Place, contentDescription = null, tint = DrivvoColors.EfficiencyGreen)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Địa điểm quen thuộc", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    }
+                    SectionHeader(
+                        icon = Icons.Default.Place,
+                        tint = DrivvoColors.EfficiencyGreen,
+                        title = "Địa điểm quen thuộc"
+                    )
                     Text(
                         "Lưu trạm xăng, nhà hoặc gara hay đi để chọn nhanh hoặc tự điền khi đứng gần (≤ 150m).",
                         style = MaterialTheme.typography.bodySmall,
@@ -1275,11 +1309,11 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Build, contentDescription = null, tint = DrivvoColors.ExpenseOrange)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Danh mục chi phí (Chạm để đổi màu)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    }
+                    SectionHeader(
+                        icon = Icons.Default.Build,
+                        tint = DrivvoColors.ExpenseOrange,
+                        title = "Danh mục chi phí (Chạm để đổi màu)"
+                    )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         state.categories.forEach { cat ->
                             InputChip(
@@ -1338,11 +1372,11 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Backup, contentDescription = null, tint = DrivvoColors.BluePrimary)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Sao lưu Google Drive & Xuất Excel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    }
+                    SectionHeader(
+                        icon = Icons.Default.Backup,
+                        tint = DrivvoColors.BluePrimary,
+                        title = "Sao lưu Google Drive & Xuất Excel"
+                    )
                     Text(
                         "Chọn trực tiếp thư mục Google Drive trong trình quản lý tệp của Android để lưu hoặc khôi phục toàn bộ dữ liệu + ảnh hoá đơn.",
                         style = MaterialTheme.typography.bodySmall,
