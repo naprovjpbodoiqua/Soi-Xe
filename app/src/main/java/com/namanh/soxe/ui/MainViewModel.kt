@@ -9,6 +9,7 @@ import com.namanh.soxe.data.BackupManager
 import com.namanh.soxe.data.CarSettings
 import com.namanh.soxe.data.ExpenseCategoryEntity
 import com.namanh.soxe.data.ExpenseEntity
+import com.namanh.soxe.data.FuelPriceEntry
 import com.namanh.soxe.data.PetrolimexPriceFetcher
 import com.namanh.soxe.data.RefuelEntity
 import com.namanh.soxe.data.SettingsStore
@@ -100,6 +101,7 @@ data class MainUiState(
     val barChartTitle: String = "Biểu đồ chi phí theo ngày",
     val totalSpend: Long = 0L,
     val isSyncingPrice: Boolean = false,
+    val petrolimexPrices: List<FuelPriceEntry> = emptyList(),
     val isAllTime: Boolean = false,
     val displayStartMillis: Long = defaultMonthStart(),
     val displayEndMillis: Long = defaultTodayEnd()
@@ -130,6 +132,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _dateRange = MutableStateFlow(defaultMonthStart() to defaultTodayEnd())
     private val _isSyncingPrice = MutableStateFlow(false)
+    private val _petrolimexPrices = MutableStateFlow<List<FuelPriceEntry>>(emptyList())
 
     private val _messages = MutableSharedFlow<String>()
     val messages = _messages.asSharedFlow()
@@ -173,13 +176,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }.combine(_isSyncingPrice) { state, syncing ->
         state.copy(isSyncingPrice = syncing)
+    }.combine(_petrolimexPrices) { state, prices ->
+        state.copy(petrolimexPrices = prices)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MainUiState())
 
     init {
         viewModelScope.launch {
             val s = settingsStore.settingsFlow.first()
-            if (System.currentTimeMillis() - s.lastPriceSyncMillis > 12L * 3600L * 1000L) {
-                syncPetrolimexPrice(silent = true)
+            val result = PetrolimexPriceFetcher.fetchPetrolimexPrices()
+            result.onSuccess { entries ->
+                _petrolimexPrices.value = entries
+                if (System.currentTimeMillis() - s.lastPriceSyncMillis > 12L * 3600L * 1000L) {
+                    val matched = PetrolimexPriceFetcher.matchPriceForFuelType(entries, s.fuelType, s.fuelRegion)
+                    if (matched != null) {
+                        settingsStore.updateSyncedFuelPrice(matched.first, matched.second, System.currentTimeMillis())
+                    }
+                }
             }
         }
     }
@@ -204,6 +216,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             val result = PetrolimexPriceFetcher.fetchPetrolimexPrices()
             result.onSuccess { entries ->
+                _petrolimexPrices.value = entries
                 val matched = PetrolimexPriceFetcher.matchPriceForFuelType(entries, targetFuel, targetRegion)
                 if (matched != null) {
                     val (price, label) = matched
@@ -274,10 +287,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _dateRange.value = start to end
     }
 
-    fun saveRefuel(item: RefuelEntity) = viewModelScope.launch {
+    fun saveRefuel(item: RefuelEntity, selectedFuelType: String? = null) = viewModelScope.launch {
         if (item.id == 0L) dao.insertRefuel(item) else dao.updateRefuel(item)
         settingsStore.updateOdometerIfHigher(item.odometer)
         settingsStore.updateDefaultFuelPrice(item.pricePerLiter)
+        if (!selectedFuelType.isNullOrBlank()) {
+            val current = settingsStore.settingsFlow.first()
+            if (current.fuelType != selectedFuelType) {
+                settingsStore.updateCarSettings(current.copy(fuelType = selectedFuelType))
+            }
+        }
         _messages.emit("Đã lưu lần đổ xăng")
     }
 

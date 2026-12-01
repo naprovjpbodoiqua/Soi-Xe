@@ -488,10 +488,11 @@ fun SoXeRoot(vm: MainViewModel = viewModel()) {
     if (showRefuelDialog) {
         RefuelDialog(
             settings = state.settings,
+            petrolimexPrices = state.petrolimexPrices,
             initial = editingRefuel,
             onDismiss = { showRefuelDialog = false },
-            onSave = {
-                vm.saveRefuel(it)
+            onSave = { refuel, fuelType ->
+                vm.saveRefuel(refuel, fuelType)
                 showRefuelDialog = false
             }
         )

@@ -82,7 +82,9 @@ import com.namanh.soxe.data.BackupManager
 import com.namanh.soxe.data.CarSettings
 import com.namanh.soxe.data.ExpenseCategoryEntity
 import com.namanh.soxe.data.ExpenseEntity
+import com.namanh.soxe.data.FuelPriceEntry
 import com.namanh.soxe.data.LocationHelper
+import com.namanh.soxe.data.PetrolimexPriceFetcher
 import com.namanh.soxe.data.RefuelEntity
 import kotlinx.coroutines.launch
 import java.io.File
@@ -316,15 +318,24 @@ fun CategoryColorPickerDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RefuelDialog(
     settings: CarSettings,
+    petrolimexPrices: List<FuelPriceEntry> = emptyList(),
     initial: RefuelEntity? = null,
     onDismiss: () -> Unit,
-    onSave: (RefuelEntity) -> Unit
+    onSave: (RefuelEntity, String) -> Unit
 ) {
+    val scope = rememberCoroutineScope()
+    val fuelPresets = listOf("RON 95-III", "RON 95-V", "E5 RON 92", "Dầu DO 0,05S", "Dầu DO 0,001S")
+    val initialFuel = remember(settings.fuelType) {
+        if (settings.fuelType.equals("Xăng A95", ignoreCase = true)) "RON 95-III" else settings.fuelType
+    }
+
     var dateMillis by remember { mutableLongStateOf(initial?.dateMillis ?: System.currentTimeMillis()) }
     var odometer by remember { mutableStateOf((initial?.odometer ?: settings.currentOdometer).toString()) }
+    var selectedFuelType by remember { mutableStateOf(initialFuel) }
     var price by remember { mutableStateOf((initial?.pricePerLiter ?: settings.defaultFuelPrice).toString()) }
     var liters by remember { mutableStateOf(initial?.liters?.toString() ?: "") }
     var totalCost by remember { mutableStateOf(initial?.totalCost?.toString() ?: "") }
@@ -333,6 +344,39 @@ fun RefuelDialog(
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
     var lat by remember { mutableStateOf(initial?.latitude) }
     var lng by remember { mutableStateOf(initial?.longitude) }
+
+    var loadedPrices by remember { mutableStateOf(petrolimexPrices) }
+    var loadingPrices by remember { mutableStateOf(false) }
+    var matchedLabel by remember { mutableStateOf(settings.lastSyncedFuelLabel) }
+    var userEditedPrice by remember { mutableStateOf(false) }
+
+    fun applyPrice(newPrice: Long) {
+        price = newPrice.toString()
+        val l = liters.toDoubleOrNull()
+        val t = totalCost.toLongOrNull()
+        if (l != null && l > 0) {
+            totalCost = (l * newPrice).roundToLong().toString()
+        } else if (t != null && t > 0) {
+            liters = String.format(java.util.Locale.US, "%.2f", t.toDouble() / newPrice)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (loadedPrices.isEmpty()) {
+            loadingPrices = true
+            PetrolimexPriceFetcher.fetchPetrolimexPrices().onSuccess { entries ->
+                loadedPrices = entries
+            }
+            loadingPrices = false
+        }
+        if (initial == null && !userEditedPrice && loadedPrices.isNotEmpty()) {
+            val matched = PetrolimexPriceFetcher.matchPriceForFuelType(loadedPrices, selectedFuelType, settings.fuelRegion)
+            if (matched != null) {
+                matchedLabel = matched.second
+                applyPrice(matched.first)
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -355,10 +399,50 @@ fun RefuelDialog(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
+
+                Text("Loại xăng", style = MaterialTheme.typography.labelMedium)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    fuelPresets.forEach { preset ->
+                        FilterChip(
+                            selected = selectedFuelType.equals(preset, ignoreCase = true),
+                            onClick = {
+                                selectedFuelType = preset
+                                userEditedPrice = false
+                                val currentList = loadedPrices
+                                if (currentList.isNotEmpty()) {
+                                    val matched = PetrolimexPriceFetcher.matchPriceForFuelType(currentList, preset, settings.fuelRegion)
+                                    if (matched != null) {
+                                        matchedLabel = matched.second
+                                        applyPrice(matched.first)
+                                    }
+                                } else if (!loadingPrices) {
+                                    scope.launch {
+                                        loadingPrices = true
+                                        PetrolimexPriceFetcher.fetchPetrolimexPrices().onSuccess { entries ->
+                                            loadedPrices = entries
+                                            val matched = PetrolimexPriceFetcher.matchPriceForFuelType(entries, preset, settings.fuelRegion)
+                                            if (matched != null && !userEditedPrice) {
+                                                matchedLabel = matched.second
+                                                applyPrice(matched.first)
+                                            }
+                                        }
+                                        loadingPrices = false
+                                    }
+                                }
+                            },
+                            label = { Text(preset) }
+                        )
+                    }
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = price,
                         onValueChange = { newVal ->
+                            userEditedPrice = true
                             price = newVal
                             val p = newVal.toLongOrNull() ?: 0L
                             val l = liters.toDoubleOrNull()
@@ -389,11 +473,17 @@ fun RefuelDialog(
                         singleLine = true
                     )
                 }
-                if (settings.lastPriceSyncMillis > 0L) {
+                if (loadingPrices) {
                     Text(
-                        "Giá gợi ý Petrolimex Vùng ${settings.fuelRegion} (${formatDate(settings.lastPriceSyncMillis)})",
+                        "Đang tải giá Petrolimex...",
                         style = MaterialTheme.typography.bodySmall,
                         color = DrivvoColors.TextSecondary
+                    )
+                } else if (matchedLabel.isNotBlank()) {
+                    Text(
+                        "Petrolimex Vùng ${settings.fuelRegion}: $matchedLabel",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DrivvoColors.EfficiencyGreen
                     )
                 }
                 OutlinedTextField(
@@ -469,7 +559,8 @@ fun RefuelDialog(
                                 notes = notes.trim(),
                                 latitude = lat,
                                 longitude = lng
-                            )
+                            ),
+                            selectedFuelType
                         )
                     }
                 }
@@ -495,13 +586,24 @@ fun ExpenseDialog(
 
     var dateMillis by remember { mutableLongStateOf(initial?.dateMillis ?: System.currentTimeMillis()) }
     var selectedCategory by remember {
-        mutableStateOf(initial?.categoryName ?: categories.firstOrNull()?.name ?: "Bảo dưỡng / Thay nhớt")
+        mutableStateOf(initial?.categoryName ?: categories.firstOrNull()?.name ?: "Bảo dưỡng")
     }
-    var title by remember { mutableStateOf(initial?.title ?: "") }
     var amount by remember { mutableStateOf(initial?.amount?.toString() ?: "") }
     var odometer by remember { mutableStateOf((initial?.odometer ?: settings.currentOdometer).toString()) }
     var location by remember { mutableStateOf(initial?.location ?: "") }
-    var notes by remember { mutableStateOf(initial?.notes ?: "") }
+    var noteAndContent by remember {
+        mutableStateOf(
+            if (initial == null) ""
+            else when {
+                initial.title.isNotBlank() && initial.title != initial.categoryName &&
+                    initial.notes.isNotBlank() && initial.notes != initial.title ->
+                    "${initial.title} - ${initial.notes}"
+                initial.title.isNotBlank() && initial.title != initial.categoryName ->
+                    initial.title
+                else -> initial.notes
+            }
+        )
+    }
     var receiptPath by remember { mutableStateOf(initial?.receiptImagePath) }
     var lat by remember { mutableStateOf(initial?.latitude) }
     var lng by remember { mutableStateOf(initial?.longitude) }
@@ -566,14 +668,6 @@ fun ExpenseDialog(
                         )
                     }
                 }
-
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Nội dung chi (VD: Thay nhớt, Rửa xe)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -697,9 +791,9 @@ fun ExpenseDialog(
                 }
 
                 OutlinedTextField(
-                    value = notes,
-                    onValueChange = { notes = it },
-                    label = { Text("Ghi chú") },
+                    value = noteAndContent,
+                    onValueChange = { noteAndContent = it },
+                    label = { Text("Ghi chú / Nội dung chi (tuỳ chọn)") },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -708,17 +802,18 @@ fun ExpenseDialog(
             Button(
                 onClick = {
                     val amt = amount.toLongOrNull() ?: 0L
-                    if (title.isNotBlank() && amt > 0L) {
+                    if (amt > 0L) {
+                        val trimmed = noteAndContent.trim()
                         onSave(
                             ExpenseEntity(
                                 id = initial?.id ?: 0L,
                                 dateMillis = dateMillis,
                                 odometer = odometer.toLongOrNull() ?: settings.currentOdometer,
                                 categoryName = selectedCategory,
-                                title = title.trim(),
+                                title = trimmed.ifBlank { selectedCategory },
                                 amount = amt,
                                 location = location.trim(),
-                                notes = notes.trim(),
+                                notes = "",
                                 receiptImagePath = receiptPath,
                                 latitude = lat,
                                 longitude = lng
