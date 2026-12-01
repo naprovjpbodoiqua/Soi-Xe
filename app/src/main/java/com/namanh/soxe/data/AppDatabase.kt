@@ -26,9 +26,10 @@ class Converters {
         RefuelEntity::class,
         ExpenseCategoryEntity::class,
         ExpenseEntity::class,
-        ReminderEntity::class
+        ReminderEntity::class,
+        SavedPlaceEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -66,6 +67,12 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS saved_places (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, address TEXT NOT NULL, latitude REAL, longitude REAL)")
+            }
+        }
+
         val DEFAULT_CATEGORIES_WITH_COLORS = listOf(
             "Bảo dưỡng" to 0xFFF57C00L,      // Orange
             "Đăng kiểm & BH" to 0xFF5E35B1L, // Purple
@@ -83,7 +90,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "so_xe_ca_nhan.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             super.onCreate(db)

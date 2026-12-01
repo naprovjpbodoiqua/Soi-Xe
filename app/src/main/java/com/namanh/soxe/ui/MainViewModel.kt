@@ -12,6 +12,7 @@ import com.namanh.soxe.data.ExpenseEntity
 import com.namanh.soxe.data.FuelPriceEntry
 import com.namanh.soxe.data.PetrolimexPriceFetcher
 import com.namanh.soxe.data.RefuelEntity
+import com.namanh.soxe.data.SavedPlaceEntity
 import com.namanh.soxe.data.SettingsStore
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,6 +83,7 @@ data class MainUiState(
     val refuels: List<RefuelEntity> = emptyList(),
     val expenses: List<ExpenseEntity> = emptyList(),
     val categories: List<ExpenseCategoryEntity> = emptyList(),
+    val savedPlaces: List<SavedPlaceEntity> = emptyList(),
     val fuelStats: FuelStats = FuelStats(),
     val rangeStartMillis: Long = defaultMonthStart(),
     val rangeEndMillis: Long = defaultTodayEnd(),
@@ -178,6 +180,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         state.copy(isSyncingPrice = syncing)
     }.combine(_petrolimexPrices) { state, prices ->
         state.copy(petrolimexPrices = prices)
+    }.combine(dao.observeSavedPlaces()) { state, places ->
+        state.copy(savedPlaces = places)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MainUiState())
 
     init {
@@ -337,6 +341,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteCategory(cat: ExpenseCategoryEntity) = viewModelScope.launch {
         dao.deleteCategory(cat)
         _messages.emit("Đã xoá danh mục \"${cat.name}\"")
+    }
+
+    fun saveSavedPlace(place: SavedPlaceEntity) = viewModelScope.launch {
+        if (place.id == 0L) dao.insertSavedPlace(place) else dao.updateSavedPlace(place)
+        _messages.emit("Đã lưu địa điểm \"${place.name}\"")
+    }
+
+    fun deleteSavedPlace(place: SavedPlaceEntity) = viewModelScope.launch {
+        dao.deleteSavedPlace(place)
+        _messages.emit("Đã xoá địa điểm \"${place.name}\"")
     }
 
     fun exportBackupZip(uri: Uri) = viewModelScope.launch {

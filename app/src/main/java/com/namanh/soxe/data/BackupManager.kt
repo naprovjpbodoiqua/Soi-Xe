@@ -77,6 +77,7 @@ object BackupManager {
             val refuels = dao.getAllRefuels()
             val expenses = dao.getAllExpenses()
             val reminders = dao.getAllReminders()
+            val savedPlaces = dao.getAllSavedPlaces()
 
             val root = JSONObject().apply {
                 put("version", 1)
@@ -142,6 +143,16 @@ object BackupManager {
                             put("lastDateMillis", rem.lastDateMillis ?: JSONObject.NULL)
                             put("nextDateMillis", rem.nextDateMillis ?: JSONObject.NULL)
                             put("notes", rem.notes)
+                        })
+                    }
+                })
+                put("savedPlaces", JSONArray().apply {
+                    savedPlaces.forEach { sp ->
+                        put(JSONObject().apply {
+                            put("name", sp.name)
+                            put("address", sp.address)
+                            put("latitude", sp.latitude ?: JSONObject.NULL)
+                            put("longitude", sp.longitude ?: JSONObject.NULL)
                         })
                     }
                 })
@@ -299,6 +310,24 @@ object BackupManager {
                             notes = o.optString("notes", "")
                         )
                     )
+                }
+            }
+
+            if (root.has("savedPlaces")) {
+                dao.clearSavedPlaces()
+                val places = root.optJSONArray("savedPlaces")
+                if (places != null) {
+                    for (i in 0 until places.length()) {
+                        val o = places.getJSONObject(i)
+                        dao.insertSavedPlace(
+                            SavedPlaceEntity(
+                                name = o.optString("name", ""),
+                                address = o.optString("address", ""),
+                                latitude = if (o.isNull("latitude")) null else o.optDouble("latitude"),
+                                longitude = if (o.isNull("longitude")) null else o.optDouble("longitude")
+                            )
+                        )
+                    }
                 }
             }
         }

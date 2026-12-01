@@ -85,4 +85,23 @@ interface AppDao {
 
     @Query("DELETE FROM reminders")
     suspend fun clearReminders()
+
+    // Saved Places
+    @Query("SELECT * FROM saved_places ORDER BY name COLLATE NOCASE ASC")
+    fun observeSavedPlaces(): Flow<List<SavedPlaceEntity>>
+
+    @Query("SELECT * FROM saved_places ORDER BY name COLLATE NOCASE ASC")
+    suspend fun getAllSavedPlaces(): List<SavedPlaceEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSavedPlace(item: SavedPlaceEntity): Long
+
+    @Update
+    suspend fun updateSavedPlace(item: SavedPlaceEntity)
+
+    @Delete
+    suspend fun deleteSavedPlace(item: SavedPlaceEntity)
+
+    @Query("DELETE FROM saved_places")
+    suspend fun clearSavedPlaces()
 }

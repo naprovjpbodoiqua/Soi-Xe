@@ -388,6 +388,8 @@ fun SoXeRoot(vm: MainViewModel = viewModel()) {
                     onAddCategory = { name, colorHex -> vm.addCategory(name, colorHex) },
                     onUpdateCategoryColor = { cat, colorHex -> vm.updateCategoryColor(cat, colorHex) },
                     onDeleteCategory = { vm.deleteCategory(it) },
+                    onSaveSavedPlace = { vm.saveSavedPlace(it) },
+                    onDeleteSavedPlace = { vm.deleteSavedPlace(it) },
                     onBackupDriveZip = {
                         val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
                         backupZipLauncher.launch("so-xe-backup-$stamp.zip")
@@ -489,6 +491,7 @@ fun SoXeRoot(vm: MainViewModel = viewModel()) {
         RefuelDialog(
             settings = state.settings,
             petrolimexPrices = state.petrolimexPrices,
+            savedPlaces = state.savedPlaces,
             initial = editingRefuel,
             onDismiss = { showRefuelDialog = false },
             onSave = { refuel, fuelType ->
@@ -502,6 +505,7 @@ fun SoXeRoot(vm: MainViewModel = viewModel()) {
         ExpenseDialog(
             settings = state.settings,
             categories = state.categories,
+            savedPlaces = state.savedPlaces,
             initial = editingExpense,
             onDismiss = { showExpenseDialog = false },
             onSave = {

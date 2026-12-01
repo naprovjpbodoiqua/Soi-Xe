@@ -60,3 +60,12 @@ data class ReminderEntity(
     val nextDateMillis: Long? = null,
     val notes: String = ""
 )
+
+@Entity(tableName = "saved_places")
+data class SavedPlaceEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val address: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null
+)
