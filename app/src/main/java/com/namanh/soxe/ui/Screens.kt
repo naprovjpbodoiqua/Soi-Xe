@@ -1,5 +1,11 @@
 package com.namanh.soxe.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -58,6 +64,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +80,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -189,7 +197,15 @@ fun TimelineScreen(
                         )
                     }
 
-                    items(rows) { row ->
+                    items(
+                        items = rows,
+                        key = { row ->
+                            when (row) {
+                                is TimelineRow.Refuel -> "r_${row.item.id}"
+                                is TimelineRow.Expense -> "e_${row.item.id}"
+                            }
+                        }
+                    ) { row ->
                         val catColor = if (row is TimelineRow.Expense) {
                             categoryColorMap[row.item.categoryName] ?: DrivvoColors.ExpenseOrange
                         } else {
@@ -203,7 +219,8 @@ fun TimelineScreen(
                             onDeleteRefuel = onDeleteRefuel,
                             onEditExpense = onEditExpense,
                             onDeleteExpense = onDeleteExpense,
-                            onPreviewReceipt = onPreviewReceipt
+                            onPreviewReceipt = onPreviewReceipt,
+                            modifier = Modifier.animateItem()
                         )
                     }
                 }
@@ -221,13 +238,14 @@ private fun TimelineItemCard(
     onDeleteRefuel: (RefuelEntity) -> Unit,
     onEditExpense: (ExpenseEntity) -> Unit,
     onDeleteExpense: (ExpenseEntity) -> Unit,
-    onPreviewReceipt: (String) -> Unit
+    onPreviewReceipt: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val isRefuel = row is TimelineRow.Refuel
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .drawBehind {
                 val x = 22.dp.toPx()
@@ -271,6 +289,7 @@ private fun TimelineItemCard(
             modifier = Modifier
                 .weight(1f)
                 .padding(bottom = 8.dp)
+                .animateContentSize()
                 .clickable {
                     when (row) {
                         is TimelineRow.Refuel -> onEditRefuel(row.item)
@@ -567,6 +586,20 @@ fun ReportsScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     val rangeLabel = if (state.isAllTime) "Tất cả"
                     else "${formatDate(state.displayStartMillis)} – ${formatDate(state.displayEndMillis)}"
+                    val animatedTotal by animateFloatAsState(
+                        targetValue = summary.totalCost.toFloat(),
+                        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+                        label = "report_total_roll"
+                    )
+                    val donutProgress = remember { Animatable(0f) }
+                    LaunchedEffect(summary.totalCost, summary.categoryBreakdown) {
+                        donutProgress.snapTo(0f)
+                        donutProgress.animateTo(
+                            1f,
+                            animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing)
+                        )
+                    }
+
                     Text(
                         "Cơ cấu chi phí ($rangeLabel)",
                         style = MaterialTheme.typography.titleMedium,
@@ -574,7 +607,7 @@ fun ReportsScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        formatVnd(summary.totalCost),
+                        formatVnd(animatedTotal.toLong()),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = DrivvoColors.BluePrimary,
@@ -604,8 +637,9 @@ fun ReportsScreen(
                                 )
                                 var currentAngle = -90f
                                 slices.forEach { slice ->
-                                    val sweep = if (summary.totalCost <= 0L) 0f
+                                    val fullSweep = if (summary.totalCost <= 0L) 0f
                                     else ((slice.amount.toDouble() / totalDouble) * 360.0).toFloat()
+                                    val sweep = fullSweep * donutProgress.value
                                     if (sweep > 0f) {
                                         drawArc(
                                             color = Color(slice.colorHex),
@@ -622,7 +656,7 @@ fun ReportsScreen(
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("Tổng", style = MaterialTheme.typography.labelSmall, color = DrivvoColors.TextSecondary)
                                 Text(
-                                    formatCompactVnd(summary.totalCost),
+                                    formatCompactVnd(animatedTotal.toLong()),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
@@ -779,6 +813,14 @@ private fun MonthlyBarChartCard(
                     modifier = Modifier.padding(vertical = 18.dp)
                 )
             } else {
+                val barProgress = remember { Animatable(0f) }
+                LaunchedEffect(bars) {
+                    barProgress.snapTo(0f)
+                    barProgress.animateTo(
+                        1f,
+                        animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing)
+                    )
+                }
                 val useScroll = bars.size > 7
                 Row(
                     modifier = Modifier
@@ -788,7 +830,8 @@ private fun MonthlyBarChartCard(
                     horizontalArrangement = if (useScroll) Arrangement.spacedBy(14.dp) else Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.Bottom
                 ) {
-                    bars.forEach { bar ->
+                    bars.forEachIndexed { idx, bar ->
+                        val itemProgress = ((barProgress.value * 1.25f) - idx * 0.04f).coerceIn(0f, 1f)
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Bottom,
@@ -815,11 +858,12 @@ private fun MonthlyBarChartCard(
                                             .background(DrivvoColors.Divider)
                                     )
                                 } else {
-                                    val totalRatio = (bar.total / maxTotal).coerceIn(0.05f, 1f)
+                                    val targetRatio = (bar.total / maxTotal).coerceIn(0.05f, 1f)
+                                    val animatedRatio = (targetRatio * itemProgress).coerceAtLeast(0.02f)
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .fillMaxHeight(totalRatio)
+                                            .fillMaxHeight(animatedRatio)
                                             .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
                                     ) {
                                         bar.slices.asReversed().forEach { slice ->
@@ -885,6 +929,14 @@ private fun EfficiencyLineChartCard(points: List<EfficiencyChartPoint>) {
                 val minVal = (points.minOf { it.kmPerLiter } * 0.85).toFloat()
                 val maxVal = (points.maxOf { it.kmPerLiter } * 1.15).toFloat()
                 val range = (maxVal - minVal).coerceAtLeast(1f)
+                val lineProgress = remember { Animatable(0f) }
+                LaunchedEffect(points) {
+                    lineProgress.snapTo(0f)
+                    lineProgress.animateTo(
+                        1f,
+                        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing)
+                    )
+                }
 
                 Canvas(modifier = Modifier.fillMaxWidth().height(130.dp)) {
                     val padX = 16f
@@ -904,29 +956,35 @@ private fun EfficiencyLineChartCard(points: List<EfficiencyChartPoint>) {
                         lineTo(coords.last().x, size.height - padY)
                         close()
                     }
-                    drawPath(
-                        path = fillPath,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                DrivvoColors.EfficiencyGreen.copy(alpha = 0.25f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-
                     val linePath = Path().apply {
                         moveTo(coords.first().x, coords.first().y)
                         coords.drop(1).forEach { lineTo(it.x, it.y) }
                     }
-                    drawPath(
-                        path = linePath,
-                        color = DrivvoColors.EfficiencyGreen,
-                        style = Stroke(width = 6f, cap = StrokeCap.Round)
-                    )
+
+                    val revealX = size.width * lineProgress.value
+                    clipRect(right = revealX) {
+                        drawPath(
+                            path = fillPath,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    DrivvoColors.EfficiencyGreen.copy(alpha = 0.25f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                        drawPath(
+                            path = linePath,
+                            color = DrivvoColors.EfficiencyGreen,
+                            style = Stroke(width = 6f, cap = StrokeCap.Round)
+                        )
+                    }
 
                     coords.forEach { pt ->
-                        drawCircle(color = Color.White, radius = 9f, center = pt)
-                        drawCircle(color = DrivvoColors.EfficiencyGreen, radius = 6f, center = pt)
+                        if (pt.x <= revealX + 6f) {
+                            val dotScale = ((revealX - pt.x + 24f) / 24f).coerceIn(0f, 1f)
+                            drawCircle(color = Color.White, radius = 9f * dotScale, center = pt)
+                            drawCircle(color = DrivvoColors.EfficiencyGreen, radius = 6f * dotScale, center = pt)
+                        }
                     }
                 }
 
@@ -1117,12 +1175,27 @@ fun SettingsScreen(
                             Triple("X", "Xanh", Color(0xFF1A6DFF))
                         ).forEach { (code, label, dotColor) ->
                             val selected = plateColor == code
+                            val bgColor by animateColorAsState(
+                                targetValue = if (selected) DrivvoColors.BlueLight else DrivvoColors.SurfaceSubtle,
+                                animationSpec = tween(180),
+                                label = "plate_bg_$code"
+                            )
+                            val borderColor by animateColorAsState(
+                                targetValue = if (selected) DrivvoColors.BluePrimary else DrivvoColors.Divider,
+                                animationSpec = tween(180),
+                                label = "plate_border_$code"
+                            )
+                            val textColor by animateColorAsState(
+                                targetValue = if (selected) DrivvoColors.BluePrimary else DrivvoColors.TextPrimary,
+                                animationSpec = tween(180),
+                                label = "plate_text_$code"
+                            )
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = if (selected) DrivvoColors.BlueLight else DrivvoColors.SurfaceSubtle,
+                                color = bgColor,
                                 border = BorderStroke(
                                     width = if (selected) 1.5.dp else 1.dp,
-                                    color = if (selected) DrivvoColors.BluePrimary else DrivvoColors.Divider
+                                    color = borderColor
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -1147,7 +1220,7 @@ fun SettingsScreen(
                                         "$label ($code)",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) DrivvoColors.BluePrimary else DrivvoColors.TextPrimary,
+                                        color = textColor,
                                         maxLines = 1,
                                         softWrap = false
                                     )

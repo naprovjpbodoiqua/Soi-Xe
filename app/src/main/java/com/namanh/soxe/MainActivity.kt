@@ -5,12 +5,21 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -67,6 +76,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -275,68 +285,74 @@ fun SoXeRoot(vm: MainViewModel = viewModel()) {
                     }
                 },
                 title = {
-                    if (tab == 2) {
-                        Text(
-                            "Cài đặt xe & Dữ liệu",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    } else {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    lastMainTab = tab
-                                    tab = 2
-                                }
-                                .padding(vertical = 4.dp, horizontal = 2.dp)
-                        ) {
-                            Box(
+                    AnimatedContent(
+                        targetState = tab == 2,
+                        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                        label = "topbar_title"
+                    ) { isSettings ->
+                        if (isSettings) {
+                            Text(
+                                "Cài đặt xe & Dữ liệu",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.White.copy(alpha = 0.18f)),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        lastMainTab = tab
+                                        tab = 2
+                                    }
+                                    .padding(vertical = 4.dp, horizontal = 2.dp)
                             ) {
-                                Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    state.settings.carName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.White.copy(alpha = 0.18f)),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = Color.White.copy(alpha = 0.18f)
+                                    Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        state.settings.carName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = Color.White.copy(alpha = 0.18f)
+                                        ) {
+                                            Text(
+                                                formatVietnamPlate(state.settings.plate),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
                                         Text(
-                                            formatVietnamPlate(state.settings.plate),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            "${formatNumber(state.settings.currentOdometer)} km",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color.White.copy(alpha = 0.88f)
                                         )
                                     }
-                                    Text(
-                                        "${formatNumber(state.settings.currentOdometer)} km",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color.White.copy(alpha = 0.88f)
-                                    )
                                 }
+                                Icon(
+                                    Icons.Default.Settings,
+                                    contentDescription = "Cài đặt",
+                                    tint = Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.padding(end = 10.dp).size(20.dp)
+                                )
                             }
-                            Icon(
-                                Icons.Default.Settings,
-                                contentDescription = "Cài đặt",
-                                tint = Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.padding(end = 10.dp).size(20.dp)
-                            )
                         }
                     }
                 }
@@ -370,6 +386,14 @@ fun SoXeRoot(vm: MainViewModel = viewModel()) {
                 }
 
                 // Raised rounded-square '+' button protruding above the footer
+                val plusRotation by animateFloatAsState(
+                    targetValue = if (showAddSheet) 45f else 0f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "plus_rot"
+                )
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = DrivvoColors.ExpenseOrange,
@@ -387,7 +411,7 @@ fun SoXeRoot(vm: MainViewModel = viewModel()) {
                             imageVector = Icons.Default.Add,
                             contentDescription = "Thêm mới",
                             tint = Color.White,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(28.dp).rotate(plusRotation)
                         )
                     }
                 }
@@ -395,47 +419,64 @@ fun SoXeRoot(vm: MainViewModel = viewModel()) {
         }
     ) { padding ->
         Box(modifier = Modifier.padding(padding)) {
-            when (tab) {
-                0 -> TimelineScreen(
-                    state = state,
-                    onEditRefuel = {
-                        editingRefuel = it
-                        showRefuelDialog = true
-                    },
-                    onDeleteRefuel = { vm.deleteRefuel(it) },
-                    onEditExpense = {
-                        editingExpense = it
-                        showExpenseDialog = true
-                    },
-                    onDeleteExpense = { vm.deleteExpense(it) },
-                    onPreviewReceipt = { previewReceiptPath = it }
-                )
-                1 -> ReportsScreen(
-                    state = state,
-                    onSetStartDate = { vm.setStartDate(it) },
-                    onSetEndDate = { vm.setEndDate(it) },
-                    onApplyPreset = { vm.applyPreset(it) }
-                )
-                2 -> SettingsScreen(
-                    state = state,
-                    onSaveSettings = { vm.updateCarSettings(it) },
-                    onAddCategory = { name, colorHex -> vm.addCategory(name, colorHex) },
-                    onUpdateCategoryColor = { cat, colorHex -> vm.updateCategoryColor(cat, colorHex) },
-                    onDeleteCategory = { vm.deleteCategory(it) },
-                    onSaveSavedPlace = { vm.saveSavedPlace(it) },
-                    onDeleteSavedPlace = { vm.deleteSavedPlace(it) },
-                    onBackupDriveZip = {
-                        val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                        backupZipLauncher.launch("so-xe-backup-$stamp.zip")
-                    },
-                    onRestoreDriveZip = {
-                        restoreZipLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
-                    },
-                    onExportCsv = {
-                        val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                        exportCsvLauncher.launch("chi-phi-xe-$stamp.csv")
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    when {
+                        targetState == 2 -> (slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 12 } + fadeIn(tween(220))) togetherWith
+                            fadeOut(tween(150))
+                        initialState == 2 -> fadeIn(tween(220)) togetherWith
+                            (slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it / 12 } + fadeOut(tween(180)))
+                        targetState > initialState -> (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 10 } + fadeIn(tween(220))) togetherWith
+                            (slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { -it / 10 } + fadeOut(tween(160)))
+                        else -> (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 10 } + fadeIn(tween(220))) togetherWith
+                            (slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { it / 10 } + fadeOut(tween(160)))
                     }
-                )
+                },
+                label = "main_tab_transition"
+            ) { currentTab ->
+                when (currentTab) {
+                    0 -> TimelineScreen(
+                        state = state,
+                        onEditRefuel = {
+                            editingRefuel = it
+                            showRefuelDialog = true
+                        },
+                        onDeleteRefuel = { vm.deleteRefuel(it) },
+                        onEditExpense = {
+                            editingExpense = it
+                            showExpenseDialog = true
+                        },
+                        onDeleteExpense = { vm.deleteExpense(it) },
+                        onPreviewReceipt = { previewReceiptPath = it }
+                    )
+                    1 -> ReportsScreen(
+                        state = state,
+                        onSetStartDate = { vm.setStartDate(it) },
+                        onSetEndDate = { vm.setEndDate(it) },
+                        onApplyPreset = { vm.applyPreset(it) }
+                    )
+                    2 -> SettingsScreen(
+                        state = state,
+                        onSaveSettings = { vm.updateCarSettings(it) },
+                        onAddCategory = { name, colorHex -> vm.addCategory(name, colorHex) },
+                        onUpdateCategoryColor = { cat, colorHex -> vm.updateCategoryColor(cat, colorHex) },
+                        onDeleteCategory = { vm.deleteCategory(it) },
+                        onSaveSavedPlace = { vm.saveSavedPlace(it) },
+                        onDeleteSavedPlace = { vm.deleteSavedPlace(it) },
+                        onBackupDriveZip = {
+                            val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                            backupZipLauncher.launch("so-xe-backup-$stamp.zip")
+                        },
+                        onRestoreDriveZip = {
+                            restoreZipLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                        },
+                        onExportCsv = {
+                            val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                            exportCsvLauncher.launch("chi-phi-xe-$stamp.csv")
+                        }
+                    )
+                }
             }
         }
     }

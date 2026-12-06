@@ -6,6 +6,9 @@ import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -159,6 +162,10 @@ fun DrivvoFormDialog(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.78f).dp
+    val enterProgress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        enterProgress.animateTo(1f, tween(durationMillis = 180, easing = FastOutSlowInEasing))
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -183,6 +190,12 @@ fun DrivvoFormDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = maxDialogHeight)
+                    .graphicsLayer {
+                        val s = 0.94f + 0.06f * enterProgress.value
+                        scaleX = s
+                        scaleY = s
+                        alpha = enterProgress.value
+                    }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
