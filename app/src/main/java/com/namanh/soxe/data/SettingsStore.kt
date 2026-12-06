@@ -21,7 +21,10 @@ data class CarSettings(
     val defaultFuelPrice: Long = 19050L,
     val fuelRegion: Int = 1,
     val lastPriceSyncMillis: Long = 0L,
-    val lastSyncedFuelLabel: String = ""
+    val lastSyncedFuelLabel: String = "",
+    val plateColor: String = "T",
+    val inspectionStamp: String = "",
+    val vinLast6: String = ""
 )
 
 class SettingsStore(private val context: Context) {
@@ -36,6 +39,9 @@ class SettingsStore(private val context: Context) {
         val FUEL_REGION = intPreferencesKey("fuel_region")
         val LAST_PRICE_SYNC = longPreferencesKey("last_price_sync")
         val LAST_SYNCED_FUEL_LABEL = stringPreferencesKey("last_synced_fuel_label")
+        val PLATE_COLOR = stringPreferencesKey("plate_color")
+        val INSPECTION_STAMP = stringPreferencesKey("inspection_stamp")
+        val VIN_LAST_6 = stringPreferencesKey("vin_last_6")
     }
 
     val settingsFlow: Flow<CarSettings> = context.dataStore.data.map { prefs ->
@@ -48,7 +54,10 @@ class SettingsStore(private val context: Context) {
             defaultFuelPrice = prefs[Keys.DEFAULT_FUEL_PRICE] ?: 19050L,
             fuelRegion = prefs[Keys.FUEL_REGION] ?: 1,
             lastPriceSyncMillis = prefs[Keys.LAST_PRICE_SYNC] ?: 0L,
-            lastSyncedFuelLabel = prefs[Keys.LAST_SYNCED_FUEL_LABEL] ?: ""
+            lastSyncedFuelLabel = prefs[Keys.LAST_SYNCED_FUEL_LABEL] ?: "",
+            plateColor = prefs[Keys.PLATE_COLOR] ?: "T",
+            inspectionStamp = prefs[Keys.INSPECTION_STAMP] ?: "",
+            vinLast6 = prefs[Keys.VIN_LAST_6] ?: ""
         )
     }
 
@@ -63,6 +72,9 @@ class SettingsStore(private val context: Context) {
             prefs[Keys.FUEL_REGION] = settings.fuelRegion
             prefs[Keys.LAST_PRICE_SYNC] = settings.lastPriceSyncMillis
             prefs[Keys.LAST_SYNCED_FUEL_LABEL] = settings.lastSyncedFuelLabel
+            prefs[Keys.PLATE_COLOR] = settings.plateColor
+            prefs[Keys.INSPECTION_STAMP] = settings.inspectionStamp
+            prefs[Keys.VIN_LAST_6] = settings.vinLast6
         }
     }
 

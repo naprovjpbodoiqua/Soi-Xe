@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TableView
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -1043,7 +1044,6 @@ private fun SectionHeader(
 fun SettingsScreen(
     state: MainUiState,
     onSaveSettings: (CarSettings) -> Unit,
-    onSyncPetrolimexPrice: (String, Int) -> Unit,
     onAddCategory: (String, Long) -> Unit,
     onUpdateCategoryColor: (ExpenseCategoryEntity, Long) -> Unit,
     onDeleteCategory: (ExpenseCategoryEntity) -> Unit,
@@ -1055,14 +1055,14 @@ fun SettingsScreen(
 ) {
     var carName by remember(state.settings) { mutableStateOf(state.settings.carName) }
     var plate by remember(state.settings) { mutableStateOf(state.settings.plate) }
-    var fuelType by remember(state.settings) { mutableStateOf(state.settings.fuelType) }
-    var fuelRegion by remember(state.settings) { mutableStateOf(state.settings.fuelRegion) }
+    var plateColor by remember(state.settings) { mutableStateOf(state.settings.plateColor) }
+    var inspectionStamp by remember(state.settings) { mutableStateOf(state.settings.inspectionStamp) }
+    var vinLast6 by remember(state.settings) { mutableStateOf(state.settings.vinLast6) }
     var odometer by remember(state.settings) {
         mutableStateOf(digitsOnly(state.settings.currentOdometer.toString(), MAX_ODO_DIGITS))
     }
-    var defaultPrice by remember(state.settings) {
-        mutableStateOf(digitsOnly(state.settings.defaultFuelPrice.toString(), MAX_PRICE_DIGITS))
-    }
+
+    var showInspectionLookup by remember { mutableStateOf(false) }
 
     var newCategory by remember { mutableStateOf("") }
     var newCategoryColor by remember { mutableLongStateOf(CATEGORY_COLOR_PALETTE.first()) }
@@ -1071,8 +1071,6 @@ fun SettingsScreen(
 
     var showPlaceEditor by remember { mutableStateOf(false) }
     var editingPlace by remember { mutableStateOf<SavedPlaceEntity?>(null) }
-
-    val fuelPresets = listOf("RON 95-III", "RON 95-V", "E5 RON 92", "Dầu DO 0,05S", "Dầu DO 0,001S")
 
     LazyColumn(
         modifier = Modifier
@@ -1093,80 +1091,101 @@ fun SettingsScreen(
                     SectionHeader(
                         icon = Icons.Default.DirectionsCar,
                         tint = DrivvoColors.BluePrimary,
-                        title = "Thông tin xe & Giá Petrolimex"
+                        title = "Thông tin xe"
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = carName, onValueChange = { carName = it }, label = { Text("Tên xe") }, modifier = Modifier.weight(1f), singleLine = true)
                         OutlinedTextField(value = plate, onValueChange = { plate = it }, label = { Text("Biển số") }, modifier = Modifier.weight(1f), singleLine = true)
                     }
 
-                    Text("Loại nhiên liệu", style = MaterialTheme.typography.labelMedium, color = DrivvoColors.TextSecondary)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        fuelPresets.forEach { preset ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Màu biển:", style = MaterialTheme.typography.labelMedium, color = DrivvoColors.TextSecondary)
+                        listOf("T" to "Trắng", "V" to "Vàng", "X" to "Xanh").forEach { (code, label) ->
                             FilterChip(
-                                selected = fuelType.equals(preset, ignoreCase = true) ||
-                                    (preset == "RON 95-III" && fuelType.equals("Xăng A95", ignoreCase = true)),
-                                onClick = { fuelType = preset },
-                                label = { Text(preset) }
+                                selected = plateColor == code,
+                                onClick = { plateColor = code },
+                                label = { Text("$label ($code)") }
                             )
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Vùng giá:", style = MaterialTheme.typography.labelMedium, color = DrivvoColors.TextSecondary)
-                        FilterChip(
-                            selected = fuelRegion == 1,
-                            onClick = { fuelRegion = 1 },
-                            label = { Text("Vùng 1") }
-                        )
-                        FilterChip(
-                            selected = fuelRegion == 2,
-                            onClick = { fuelRegion = 2 },
-                            label = { Text("Vùng 2") }
-                        )
-                    }
+                    OutlinedTextField(
+                        value = odometer,
+                        onValueChange = { odometer = digitsOnly(it, MAX_ODO_DIGITS) },
+                        label = { Text("ODO hiện tại") },
+                        suffix = { Text("km") },
+                        visualTransformation = ThousandsSeparatorTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
 
+                    Button(
+                        onClick = {
+                            onSaveSettings(
+                                state.settings.copy(
+                                    carName = carName.trim().ifEmpty { "Ô tô của tôi" },
+                                    plate = plate.trim().uppercase(),
+                                    plateColor = plateColor,
+                                    inspectionStamp = inspectionStamp.trim().uppercase(),
+                                    vinLast6 = vinLast6.trim().uppercase(),
+                                    currentOdometer = odometer.toLongOrNull() ?: state.settings.currentOdometer
+                                )
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Lưu thông tin xe") }
+                }
+            }
+        }
+
+        // Tra cứu đăng kiểm trực tuyến trong app
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = BorderStroke(1.dp, DrivvoColors.Divider),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader(
+                        icon = Icons.Default.VerifiedUser,
+                        tint = DrivvoColors.BluePrimary,
+                        title = "Tra cứu đăng kiểm trực tuyến"
+                    )
+                    Text(
+                        "Tra cứu hạn đăng kiểm & giấy chứng nhận trực tiếp từ Cục Đăng kiểm VN (vr.org.vn) ngay trong app.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DrivvoColors.TextSecondary
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
-                            value = odometer,
-                            onValueChange = { odometer = digitsOnly(it, MAX_ODO_DIGITS) },
-                            label = { Text("ODO hiện tại") },
-                            suffix = { Text("km") },
-                            visualTransformation = ThousandsSeparatorTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            value = inspectionStamp,
+                            onValueChange = { inspectionStamp = it.uppercase() },
+                            label = { Text("Số tem / GCN") },
+                            placeholder = { Text("KC-2860472") },
                             modifier = Modifier.weight(1f),
                             singleLine = true
                         )
                         OutlinedTextField(
-                            value = defaultPrice,
-                            onValueChange = { defaultPrice = digitsOnly(it, MAX_PRICE_DIGITS) },
-                            label = { Text("Giá xăng") },
-                            suffix = { Text("đ/L") },
-                            visualTransformation = ThousandsSeparatorTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            value = vinLast6,
+                            onValueChange = { vinLast6 = it.uppercase().take(6) },
+                            label = { Text("6 số cuối khung") },
+                            placeholder = { Text("123456") },
                             modifier = Modifier.weight(1f),
                             singleLine = true
                         )
                     }
 
-                    OutlinedButton(
-                        onClick = { onSyncPetrolimexPrice(fuelType, fuelRegion) },
-                        enabled = !state.isSyncingPrice,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (state.isSyncingPrice) "Đang lấy giá Petrolimex..." else "Cập nhật giá Petrolimex")
-                    }
-
-                    if (state.settings.lastPriceSyncMillis > 0L) {
+                    val vrPlatePreview = formatVrPlate(plate, plateColor)
+                    if (vrPlatePreview.isNotBlank()) {
                         Text(
-                            "Petrolimex: ${state.settings.lastSyncedFuelLabel} (${formatDate(state.settings.lastPriceSyncMillis)})",
+                            "Biển tra cứu: $vrPlatePreview",
                             style = MaterialTheme.typography.bodySmall,
-                            color = DrivvoColors.EfficiencyGreen
+                            color = DrivvoColors.BluePrimary,
+                            fontWeight = FontWeight.Medium
                         )
                     }
 
@@ -1176,15 +1195,21 @@ fun SettingsScreen(
                                 state.settings.copy(
                                     carName = carName.trim().ifEmpty { "Ô tô của tôi" },
                                     plate = plate.trim().uppercase(),
-                                    fuelType = fuelType.trim().ifEmpty { "RON 95-III" },
-                                    fuelRegion = fuelRegion,
-                                    currentOdometer = odometer.toLongOrNull() ?: state.settings.currentOdometer,
-                                    defaultFuelPrice = defaultPrice.toLongOrNull() ?: state.settings.defaultFuelPrice
+                                    plateColor = plateColor,
+                                    inspectionStamp = inspectionStamp.trim().uppercase(),
+                                    vinLast6 = vinLast6.trim().uppercase(),
+                                    currentOdometer = odometer.toLongOrNull() ?: state.settings.currentOdometer
                                 )
                             )
+                            showInspectionLookup = true
                         },
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Lưu cấu hình xe") }
+                    ) {
+                        Icon(Icons.Default.VerifiedUser, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Tra cứu đăng kiểm ngay")
+                    }
                 }
             }
         }
@@ -1400,6 +1425,16 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showInspectionLookup) {
+        InspectionLookupDialog(
+            plate = plate,
+            plateColor = plateColor,
+            inspectionStamp = inspectionStamp,
+            vinLast6 = vinLast6,
+            onDismiss = { showInspectionLookup = false }
+        )
     }
 
     if (showPlaceEditor) {

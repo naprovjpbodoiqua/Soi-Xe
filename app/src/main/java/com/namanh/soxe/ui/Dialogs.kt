@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.AlertDialog
@@ -76,6 +77,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -750,7 +752,7 @@ fun RefuelDialog(
     savedPlaces: List<SavedPlaceEntity> = emptyList(),
     initial: RefuelEntity? = null,
     onDismiss: () -> Unit,
-    onSave: (RefuelEntity, String) -> Unit
+    onSave: (RefuelEntity, String, Int) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val fuelPresets = listOf("RON 95-III", "RON 95-V", "E5 RON 92", "Dầu DO 0,05S", "Dầu DO 0,001S")
@@ -763,6 +765,7 @@ fun RefuelDialog(
         mutableStateOf(digitsOnly((initial?.odometer ?: settings.currentOdometer).toString(), MAX_ODO_DIGITS))
     }
     var selectedFuelType by remember { mutableStateOf(initialFuel) }
+    var selectedRegion by remember { mutableIntStateOf(settings.fuelRegion) }
     var price by remember {
         mutableStateOf(digitsOnly((initial?.pricePerLiter ?: settings.defaultFuelPrice).toString(), MAX_PRICE_DIGITS))
     }
@@ -792,6 +795,33 @@ fun RefuelDialog(
         }
     }
 
+    fun applyFuelSelection(fuel: String, region: Int, forceFetch: Boolean = false) {
+        selectedFuelType = fuel
+        selectedRegion = region
+        userEditedPrice = false
+        val currentList = loadedPrices
+        if (!forceFetch && currentList.isNotEmpty()) {
+            val matched = PetrolimexPriceFetcher.matchPriceForFuelType(currentList, fuel, region)
+            if (matched != null) {
+                matchedLabel = matched.second
+                applyPrice(matched.first)
+            }
+        } else if (!loadingPrices) {
+            scope.launch {
+                loadingPrices = true
+                PetrolimexPriceFetcher.fetchPetrolimexPrices().onSuccess { entries ->
+                    loadedPrices = entries
+                    val matched = PetrolimexPriceFetcher.matchPriceForFuelType(entries, fuel, region)
+                    if (matched != null && !userEditedPrice) {
+                        matchedLabel = matched.second
+                        applyPrice(matched.first)
+                    }
+                }
+                loadingPrices = false
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         if (loadedPrices.isEmpty()) {
             loadingPrices = true
@@ -801,7 +831,7 @@ fun RefuelDialog(
             loadingPrices = false
         }
         if (initial == null && !userEditedPrice && loadedPrices.isNotEmpty()) {
-            val matched = PetrolimexPriceFetcher.matchPriceForFuelType(loadedPrices, selectedFuelType, settings.fuelRegion)
+            val matched = PetrolimexPriceFetcher.matchPriceForFuelType(loadedPrices, selectedFuelType, selectedRegion)
             if (matched != null) {
                 matchedLabel = matched.second
                 applyPrice(matched.first)
@@ -837,7 +867,8 @@ fun RefuelDialog(
                         latitude = lat,
                         longitude = lng
                     ),
-                    selectedFuelType
+                    selectedFuelType,
+                    selectedRegion
                 )
             }
         }
@@ -858,7 +889,40 @@ fun RefuelDialog(
             singleLine = true
         )
 
-        Text("Loại xăng", style = MaterialTheme.typography.labelMedium, color = DrivvoColors.TextSecondary)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("Loại nhiên liệu", style = MaterialTheme.typography.labelMedium, color = DrivvoColors.TextSecondary)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                FilterChip(
+                    selected = selectedRegion == 1,
+                    onClick = { applyFuelSelection(selectedFuelType, 1) },
+                    label = { Text("Vùng 1") }
+                )
+                FilterChip(
+                    selected = selectedRegion == 2,
+                    onClick = { applyFuelSelection(selectedFuelType, 2) },
+                    label = { Text("Vùng 2") }
+                )
+                IconButton(
+                    onClick = { applyFuelSelection(selectedFuelType, selectedRegion, forceFetch = true) },
+                    enabled = !loadingPrices,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Refresh,
+                        contentDescription = "Cập nhật giá Petrolimex",
+                        tint = DrivvoColors.BluePrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -866,31 +930,7 @@ fun RefuelDialog(
             fuelPresets.forEach { preset ->
                 FilterChip(
                     selected = selectedFuelType.equals(preset, ignoreCase = true),
-                    onClick = {
-                        selectedFuelType = preset
-                        userEditedPrice = false
-                        val currentList = loadedPrices
-                        if (currentList.isNotEmpty()) {
-                            val matched = PetrolimexPriceFetcher.matchPriceForFuelType(currentList, preset, settings.fuelRegion)
-                            if (matched != null) {
-                                matchedLabel = matched.second
-                                applyPrice(matched.first)
-                            }
-                        } else if (!loadingPrices) {
-                            scope.launch {
-                                loadingPrices = true
-                                PetrolimexPriceFetcher.fetchPetrolimexPrices().onSuccess { entries ->
-                                    loadedPrices = entries
-                                    val matched = PetrolimexPriceFetcher.matchPriceForFuelType(entries, preset, settings.fuelRegion)
-                                    if (matched != null && !userEditedPrice) {
-                                        matchedLabel = matched.second
-                                        applyPrice(matched.first)
-                                    }
-                                }
-                                loadingPrices = false
-                            }
-                        }
-                    },
+                    onClick = { applyFuelSelection(preset, selectedRegion) },
                     label = { Text(preset) }
                 )
             }
@@ -946,7 +986,7 @@ fun RefuelDialog(
             )
         } else if (matchedLabel.isNotBlank()) {
             Text(
-                "Petrolimex Vùng ${settings.fuelRegion}: $matchedLabel",
+                "Petrolimex Vùng $selectedRegion: $matchedLabel",
                 style = MaterialTheme.typography.bodySmall,
                 color = DrivvoColors.EfficiencyGreen
             )

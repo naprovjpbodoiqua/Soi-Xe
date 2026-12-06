@@ -418,9 +418,6 @@ fun SoXeRoot(vm: MainViewModel = viewModel()) {
                 2 -> SettingsScreen(
                     state = state,
                     onSaveSettings = { vm.updateCarSettings(it) },
-                    onSyncPetrolimexPrice = { fuel, region ->
-                        vm.syncPetrolimexPrice(fuelTypeOverride = fuel, regionOverride = region, silent = false)
-                    },
                     onAddCategory = { name, colorHex -> vm.addCategory(name, colorHex) },
                     onUpdateCategoryColor = { cat, colorHex -> vm.updateCategoryColor(cat, colorHex) },
                     onDeleteCategory = { vm.deleteCategory(it) },
@@ -532,8 +529,8 @@ fun SoXeRoot(vm: MainViewModel = viewModel()) {
             savedPlaces = state.savedPlaces,
             initial = editingRefuel,
             onDismiss = { showRefuelDialog = false },
-            onSave = { refuel, fuelType ->
-                vm.saveRefuel(refuel, fuelType)
+            onSave = { refuel, fuelType, fuelRegion ->
+                vm.saveRefuel(refuel, fuelType, fuelRegion)
                 showRefuelDialog = false
             }
         )

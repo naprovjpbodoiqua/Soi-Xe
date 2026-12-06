@@ -291,15 +291,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _dateRange.value = start to end
     }
 
-    fun saveRefuel(item: RefuelEntity, selectedFuelType: String? = null) = viewModelScope.launch {
+    fun saveRefuel(
+        item: RefuelEntity,
+        selectedFuelType: String? = null,
+        selectedFuelRegion: Int? = null
+    ) = viewModelScope.launch {
         if (item.id == 0L) dao.insertRefuel(item) else dao.updateRefuel(item)
         settingsStore.updateOdometerIfHigher(item.odometer)
         settingsStore.updateDefaultFuelPrice(item.pricePerLiter)
-        if (!selectedFuelType.isNullOrBlank()) {
-            val current = settingsStore.settingsFlow.first()
-            if (current.fuelType != selectedFuelType) {
-                settingsStore.updateCarSettings(current.copy(fuelType = selectedFuelType))
-            }
+        val current = settingsStore.settingsFlow.first()
+        val newFuelType = if (!selectedFuelType.isNullOrBlank()) selectedFuelType else current.fuelType
+        val newFuelRegion = selectedFuelRegion ?: current.fuelRegion
+        if (current.fuelType != newFuelType || current.fuelRegion != newFuelRegion) {
+            settingsStore.updateCarSettings(
+                current.copy(fuelType = newFuelType, fuelRegion = newFuelRegion)
+            )
         }
         _messages.emit("Đã lưu lần đổ xăng")
     }

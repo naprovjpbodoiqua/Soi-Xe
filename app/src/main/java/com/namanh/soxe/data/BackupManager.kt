@@ -89,6 +89,10 @@ object BackupManager {
                     put("currentOdometer", settings.currentOdometer)
                     put("tankCapacity", settings.tankCapacity)
                     put("defaultFuelPrice", settings.defaultFuelPrice)
+                    put("fuelRegion", settings.fuelRegion)
+                    put("plateColor", settings.plateColor)
+                    put("inspectionStamp", settings.inspectionStamp)
+                    put("vinLast6", settings.vinLast6)
                 })
                 put("categories", JSONArray().apply {
                     categories.forEach { c ->
@@ -220,7 +224,11 @@ object BackupManager {
                         fuelType = s.optString("fuelType", "Xăng A95"),
                         currentOdometer = s.optLong("currentOdometer", 0L),
                         tankCapacity = s.optDouble("tankCapacity", 50.0),
-                        defaultFuelPrice = s.optLong("defaultFuelPrice", 21400L)
+                        defaultFuelPrice = s.optLong("defaultFuelPrice", 21400L),
+                        fuelRegion = s.optInt("fuelRegion", 1),
+                        plateColor = s.optString("plateColor", "T"),
+                        inspectionStamp = s.optString("inspectionStamp", ""),
+                        vinLast6 = s.optString("vinLast6", "")
                     )
                 )
             }
