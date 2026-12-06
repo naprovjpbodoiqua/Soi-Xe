@@ -1054,10 +1054,10 @@ fun SettingsScreen(
     onExportCsv: () -> Unit
 ) {
     var carName by remember(state.settings) { mutableStateOf(state.settings.carName) }
-    var plate by remember(state.settings) { mutableStateOf(state.settings.plate) }
+    var plate by remember(state.settings) { mutableStateOf(sanitizePlateRaw(state.settings.plate)) }
     var plateColor by remember(state.settings) { mutableStateOf(state.settings.plateColor) }
-    var inspectionStamp by remember(state.settings) { mutableStateOf(state.settings.inspectionStamp) }
-    var vinLast6 by remember(state.settings) { mutableStateOf(state.settings.vinLast6) }
+    var inspectionStamp by remember(state.settings) { mutableStateOf(sanitizeInspectionStampRaw(state.settings.inspectionStamp)) }
+    var vinLast6 by remember(state.settings) { mutableStateOf(sanitizeVinLast6(state.settings.vinLast6)) }
     var odometer by remember(state.settings) {
         mutableStateOf(digitsOnly(state.settings.currentOdometer.toString(), MAX_ODO_DIGITS))
     }
@@ -1095,7 +1095,15 @@ fun SettingsScreen(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = carName, onValueChange = { carName = it }, label = { Text("Tên xe") }, modifier = Modifier.weight(1f), singleLine = true)
-                        OutlinedTextField(value = plate, onValueChange = { plate = it }, label = { Text("Biển số") }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(
+                            value = plate,
+                            onValueChange = { plate = sanitizePlateRaw(it) },
+                            label = { Text("Biển số") },
+                            placeholder = { Text("30H-12345") },
+                            visualTransformation = LicensePlateVisualTransformation(),
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
                     }
 
                     Text("Màu biển số", style = MaterialTheme.typography.labelMedium, color = DrivvoColors.TextSecondary)
@@ -1164,10 +1172,10 @@ fun SettingsScreen(
                             onSaveSettings(
                                 state.settings.copy(
                                     carName = carName.trim().ifEmpty { "Ô tô của tôi" },
-                                    plate = plate.trim().uppercase(),
+                                    plate = formatVietnamPlate(plate),
                                     plateColor = plateColor,
-                                    inspectionStamp = inspectionStamp.trim().uppercase(),
-                                    vinLast6 = vinLast6.trim().uppercase(),
+                                    inspectionStamp = formatInspectionStamp(inspectionStamp),
+                                    vinLast6 = sanitizeVinLast6(vinLast6),
                                     currentOdometer = odometer.toLongOrNull() ?: state.settings.currentOdometer
                                 )
                             )
@@ -1202,15 +1210,16 @@ fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = inspectionStamp,
-                            onValueChange = { inspectionStamp = it.uppercase() },
+                            onValueChange = { inspectionStamp = sanitizeInspectionStampRaw(it) },
                             label = { Text("Số tem / GCN") },
                             placeholder = { Text("KC-2860472") },
+                            visualTransformation = InspectionStampVisualTransformation(),
                             modifier = Modifier.weight(1f),
                             singleLine = true
                         )
                         OutlinedTextField(
                             value = vinLast6,
-                            onValueChange = { vinLast6 = it.uppercase().take(6) },
+                            onValueChange = { vinLast6 = sanitizeVinLast6(it) },
                             label = { Text("6 số cuối khung") },
                             placeholder = { Text("123456") },
                             modifier = Modifier.weight(1f),
@@ -1233,10 +1242,10 @@ fun SettingsScreen(
                             onSaveSettings(
                                 state.settings.copy(
                                     carName = carName.trim().ifEmpty { "Ô tô của tôi" },
-                                    plate = plate.trim().uppercase(),
+                                    plate = formatVietnamPlate(plate),
                                     plateColor = plateColor,
-                                    inspectionStamp = inspectionStamp.trim().uppercase(),
-                                    vinLast6 = vinLast6.trim().uppercase(),
+                                    inspectionStamp = formatInspectionStamp(inspectionStamp),
+                                    vinLast6 = sanitizeVinLast6(vinLast6),
                                     currentOdometer = odometer.toLongOrNull() ?: state.settings.currentOdometer
                                 )
                             )
@@ -1468,10 +1477,10 @@ fun SettingsScreen(
 
     if (showInspectionLookup) {
         InspectionLookupDialog(
-            plate = plate,
+            plate = formatVietnamPlate(plate),
             plateColor = plateColor,
-            inspectionStamp = inspectionStamp,
-            vinLast6 = vinLast6,
+            inspectionStamp = formatInspectionStamp(inspectionStamp),
+            vinLast6 = sanitizeVinLast6(vinLast6),
             onDismiss = { showInspectionLookup = false }
         )
     }

@@ -91,6 +91,7 @@ import com.namanh.soxe.ui.ReportsScreen
 import com.namanh.soxe.ui.SettingsScreen
 import com.namanh.soxe.ui.TimelineScreen
 import com.namanh.soxe.ui.formatNumber
+import com.namanh.soxe.ui.formatVietnamPlate
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -316,7 +317,7 @@ fun SoXeRoot(vm: MainViewModel = viewModel()) {
                                         color = Color.White.copy(alpha = 0.18f)
                                     ) {
                                         Text(
-                                            state.settings.plate,
+                                            formatVietnamPlate(state.settings.plate),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Color.White,
                                             fontWeight = FontWeight.SemiBold,

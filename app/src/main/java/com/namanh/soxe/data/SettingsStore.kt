@@ -14,7 +14,7 @@ private val Context.dataStore by preferencesDataStore(name = "car_settings")
 
 data class CarSettings(
     val carName: String = "Ô tô của tôi",
-    val plate: String = "30H-000.00",
+    val plate: String = "30H-00000",
     val fuelType: String = "RON 95-III",
     val currentOdometer: Long = 0L,
     val tankCapacity: Double = 50.0,
@@ -47,7 +47,7 @@ class SettingsStore(private val context: Context) {
     val settingsFlow: Flow<CarSettings> = context.dataStore.data.map { prefs ->
         CarSettings(
             carName = prefs[Keys.CAR_NAME] ?: "Ô tô của tôi",
-            plate = prefs[Keys.PLATE] ?: "30H-000.00",
+            plate = prefs[Keys.PLATE] ?: "30H-00000",
             fuelType = prefs[Keys.FUEL_TYPE] ?: "RON 95-III",
             currentOdometer = prefs[Keys.ODOMETER] ?: 0L,
             tankCapacity = prefs[Keys.TANK_CAPACITY] ?: 50.0,

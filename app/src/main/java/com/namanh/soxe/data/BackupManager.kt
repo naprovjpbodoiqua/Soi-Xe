@@ -220,7 +220,7 @@ object BackupManager {
                 settingsStore.updateCarSettings(
                     CarSettings(
                         carName = s.optString("carName", "Ô tô của tôi"),
-                        plate = s.optString("plate", "30H-000.00"),
+                        plate = s.optString("plate", "30H-00000"),
                         fuelType = s.optString("fuelType", "Xăng A95"),
                         currentOdometer = s.optLong("currentOdometer", 0L),
                         tankCapacity = s.optDouble("tankCapacity", 50.0),
