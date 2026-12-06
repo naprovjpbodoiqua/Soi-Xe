@@ -1098,14 +1098,53 @@ fun SettingsScreen(
                         OutlinedTextField(value = plate, onValueChange = { plate = it }, label = { Text("Biển số") }, modifier = Modifier.weight(1f), singleLine = true)
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Màu biển:", style = MaterialTheme.typography.labelMedium, color = DrivvoColors.TextSecondary)
-                        listOf("T" to "Trắng", "V" to "Vàng", "X" to "Xanh").forEach { (code, label) ->
-                            FilterChip(
-                                selected = plateColor == code,
-                                onClick = { plateColor = code },
-                                label = { Text("$label ($code)") }
-                            )
+                    Text("Màu biển số", style = MaterialTheme.typography.labelMedium, color = DrivvoColors.TextSecondary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            Triple("T", "Trắng", Color.White),
+                            Triple("V", "Vàng", Color(0xFFF59E0B)),
+                            Triple("X", "Xanh", Color(0xFF1A6DFF))
+                        ).forEach { (code, label, dotColor) ->
+                            val selected = plateColor == code
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (selected) DrivvoColors.BlueLight else DrivvoColors.SurfaceSubtle,
+                                border = BorderStroke(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) DrivvoColors.BluePrimary else DrivvoColors.Divider
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { plateColor = code }
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(dotColor)
+                                            .border(1.dp, DrivvoColors.Divider, CircleShape)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        "$label ($code)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) DrivvoColors.BluePrimary else DrivvoColors.TextPrimary,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
                         }
                     }
 
