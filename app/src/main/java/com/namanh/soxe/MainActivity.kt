@@ -89,6 +89,9 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.namanh.soxe.data.BackupManager
 import com.namanh.soxe.data.ExpenseEntity
 import com.namanh.soxe.data.RefuelEntity
 import com.namanh.soxe.ui.DrivvoColors
@@ -238,6 +241,8 @@ fun SoiXeSplashScreen() {
 fun SoXeRoot(vm: MainViewModel = viewModel()) {
     val state by vm.uiState.collectAsState()
     val snackbarHost = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         vm.messages.collect { msg -> snackbarHost.showSnackbar(msg) }
@@ -448,7 +453,13 @@ fun SoXeRoot(vm: MainViewModel = viewModel()) {
                             showExpenseDialog = true
                         },
                         onDeleteExpense = { vm.deleteExpense(it) },
-                        onPreviewReceipt = { previewReceiptPath = it }
+                        onPreviewReceipt = { path ->
+                            if (BackupManager.isImageFile(path)) {
+                                previewReceiptPath = path
+                            } else if (!BackupManager.openAttachmentFile(context, path)) {
+                                scope.launch { snackbarHost.showSnackbar("Không có ứng dụng hỗ trợ mở tệp này") }
+                            }
+                        }
                     )
                     1 -> ReportsScreen(
                         state = state,
@@ -464,6 +475,15 @@ fun SoXeRoot(vm: MainViewModel = viewModel()) {
                         onDeleteCategory = { vm.deleteCategory(it) },
                         onSaveSavedPlace = { vm.saveSavedPlace(it) },
                         onDeleteSavedPlace = { vm.deleteSavedPlace(it) },
+                        onAddInspectionFile = { vm.addInspectionFile(it) },
+                        onRemoveInspectionFile = { vm.removeInspectionFile(it) },
+                        onOpenAttachment = { path ->
+                            if (BackupManager.isImageFile(path)) {
+                                previewReceiptPath = path
+                            } else if (!BackupManager.openAttachmentFile(context, path)) {
+                                scope.launch { snackbarHost.showSnackbar("Không có ứng dụng hỗ trợ mở tệp này") }
+                            }
+                        },
                         onBackupDriveZip = {
                             val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
                             backupZipLauncher.launch("so-xe-backup-$stamp.zip")

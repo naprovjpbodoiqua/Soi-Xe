@@ -1,9 +1,13 @@
 package com.namanh.soxe.data
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -24,6 +28,9 @@ import java.util.zip.ZipOutputStream
 object BackupManager {
 
     private const val RECEIPTS_DIR = "receipts"
+    private const val MAX_ATTACHMENT_BYTES = 25L * 1024L * 1024L
+    private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "bmp", "heic")
+    private val INTERNAL_PREFIX_REGEX = Regex("""^(rcpt|insp|doc)_\d+_""")
 
     fun getReceiptsDir(context: Context): File {
         val dir = File(context.filesDir, RECEIPTS_DIR)
@@ -65,6 +72,101 @@ object BackupManager {
             }.getOrNull()
         }
 
+    fun isImageFile(path: String): Boolean {
+        val ext = File(path).extension.lowercase(Locale.ROOT)
+        return ext in IMAGE_EXTENSIONS
+    }
+
+    fun getDisplayFileName(path: String): String {
+        val name = File(path).name
+        return name.replace(INTERNAL_PREFIX_REGEX, "").ifBlank { name }
+    }
+
+    fun formatFileSize(path: String): String {
+        val file = File(path)
+        if (!file.exists()) return ""
+        val bytes = file.length()
+        return when {
+            bytes >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+            bytes >= 1024L -> "${bytes / 1024L} KB"
+            else -> "$bytes B"
+        }
+    }
+
+    suspend fun saveAttachmentFile(
+        context: Context,
+        sourceUri: Uri,
+        prefix: String = "doc"
+    ): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val mime = context.contentResolver.getType(sourceUri)
+            var displayName = ""
+            context.contentResolver.query(sourceUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) displayName = cursor.getString(idx) ?: ""
+                }
+            }
+            val lowerExt = displayName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            if (mime?.startsWith("image/") == true || lowerExt in IMAGE_EXTENSIONS) {
+                return@withContext saveReceiptImage(context, sourceUri)
+            }
+
+            val cleanBase = displayName
+                .ifBlank { "tai_lieu" }
+                .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                .take(80)
+            val extFromMime = mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
+                ?: if (mime == "application/pdf") "pdf" else null
+            val safeName = if (cleanBase.contains('.')) {
+                cleanBase
+            } else {
+                "$cleanBase.${extFromMime ?: "bin"}"
+            }
+
+            val destFile = File(getReceiptsDir(context), "${prefix}_${System.currentTimeMillis()}_$safeName")
+            val input = context.contentResolver.openInputStream(sourceUri) ?: return@withContext null
+            var totalBytes = 0L
+            BufferedInputStream(input).use { bis ->
+                FileOutputStream(destFile).use { fos ->
+                    val buf = ByteArray(8192)
+                    var read = bis.read(buf)
+                    while (read != -1) {
+                        totalBytes += read
+                        if (totalBytes > MAX_ATTACHMENT_BYTES) {
+                            fos.close()
+                            destFile.delete()
+                            return@withContext null
+                        }
+                        fos.write(buf, 0, read)
+                        read = bis.read(buf)
+                    }
+                }
+            }
+            destFile.absolutePath
+        }.getOrNull()
+    }
+
+    fun openAttachmentFile(context: Context, filePath: String): Boolean {
+        val file = File(filePath)
+        if (!file.exists()) return false
+        return runCatching {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file
+            )
+            val ext = file.extension.lowercase(Locale.ROOT)
+            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(Intent.createChooser(intent, "Mở tệp bằng...").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        }.getOrDefault(false)
+    }
+
     suspend fun exportBackupZip(
         context: Context,
         targetUri: Uri,
@@ -93,6 +195,9 @@ object BackupManager {
                     put("plateColor", settings.plateColor)
                     put("inspectionStamp", settings.inspectionStamp)
                     put("vinLast6", settings.vinLast6)
+                    put("inspectionFiles", JSONArray().apply {
+                        settings.inspectionFiles.forEach { p -> put(File(p).name) }
+                    })
                 })
                 put("categories", JSONArray().apply {
                     categories.forEach { c ->
@@ -228,7 +333,16 @@ object BackupManager {
                         fuelRegion = s.optInt("fuelRegion", 1),
                         plateColor = s.optString("plateColor", "T"),
                         inspectionStamp = s.optString("inspectionStamp", ""),
-                        vinLast6 = s.optString("vinLast6", "")
+                        vinLast6 = s.optString("vinLast6", ""),
+                        inspectionFiles = buildList {
+                            val arr = s.optJSONArray("inspectionFiles")
+                            if (arr != null) {
+                                for (i in 0 until arr.length()) {
+                                    val fn = arr.optString(i, "")
+                                    if (fn.isNotBlank()) add(File(receiptsDir, fn).absolutePath)
+                                }
+                            }
+                        }
                     )
                 )
             }

@@ -41,16 +41,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
@@ -1119,6 +1122,17 @@ fun ExpenseDialog(
         }
     }
 
+    val filePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val saved = BackupManager.saveAttachmentFile(context, uri, prefix = "rcpt")
+                if (saved != null) receiptPath = saved
+            }
+        }
+    }
+
     var pendingCameraUri by remember { mutableStateOf<android.net.Uri?>(null) }
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
@@ -1226,9 +1240,9 @@ fun ExpenseDialog(
             }
         )
 
-        // Primary button opens Camera; compact Album icon next to it
+        // Primary button opens Camera; compact Album & File/PDF icons next to it
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -1243,11 +1257,16 @@ fun ExpenseDialog(
                     pendingCameraUri = uri
                     cameraLauncher.launch(uri)
                 },
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(if (receiptPath == null) "Thêm hoá đơn" else "Chụp lại hoá đơn")
+                Text(
+                    if (receiptPath == null) "Chụp hoá đơn" else "Chụp lại",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             FilledTonalIconButton(
                 onClick = {
@@ -1256,52 +1275,110 @@ fun ExpenseDialog(
             ) {
                 Icon(Icons.Default.PhotoLibrary, contentDescription = "Chọn từ Album")
             }
+            FilledTonalIconButton(
+                onClick = {
+                    filePicker.launch(arrayOf("*/*"))
+                }
+            ) {
+                Icon(Icons.Default.AttachFile, contentDescription = "Chọn tệp / PDF")
+            }
         }
 
         receiptPath?.let { path ->
-            val bmp = remember(path) {
-                if (File(path).exists()) BitmapFactory.decodeFile(path) else null
-            }
-            bmp?.let {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(150.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { previewInsideDialog = true }
-                ) {
-                    Image(
-                        bitmap = it.asImageBitmap(),
-                        contentDescription = "Ảnh hoá đơn",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Surface(
-                        color = Color.Black.copy(alpha = 0.55f),
-                        shape = CircleShape,
+            if (BackupManager.isImageFile(path)) {
+                val bmp = remember(path) {
+                    if (File(path).exists()) BitmapFactory.decodeFile(path) else null
+                }
+                bmp?.let {
+                    Box(
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(8.dp)
+                            .fillMaxWidth()
+                            .height(150.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { previewInsideDialog = true }
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        Image(
+                            bitmap = it.asImageBitmap(),
+                            contentDescription = "Ảnh hoá đơn",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Surface(
+                            color = Color.Black.copy(alpha = 0.55f),
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(8.dp)
                         ) {
-                            Icon(Icons.Default.ZoomIn, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Xem", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Icon(Icons.Default.ZoomIn, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Xem", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        IconButton(
+                            onClick = { receiptPath = null },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(4.dp)
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.55f))
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = "Xoá ảnh", tint = Color.White, modifier = Modifier.size(16.dp))
                         }
                     }
-                    androidx.compose.material3.IconButton(
-                        onClick = { receiptPath = null },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(4.dp)
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.55f))
+                }
+            } else {
+                val isPdf = path.lowercase().endsWith(".pdf")
+                val sizeStr = remember(path) { BackupManager.formatFileSize(path) }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = DrivvoColors.SurfaceSubtle,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { BackupManager.openAttachmentFile(context, path) }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
-                        Icon(Icons.Default.Delete, contentDescription = "Xoá ảnh", tint = Color.White, modifier = Modifier.size(16.dp))
+                        Icon(
+                            imageVector = if (isPdf) Icons.Default.PictureAsPdf else Icons.Default.Description,
+                            contentDescription = null,
+                            tint = if (isPdf) Color(0xFFDC2626) else DrivvoColors.EfficiencyGreen,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                BackupManager.getDisplayFileName(path),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                if (sizeStr.isNotEmpty()) "Chạm để mở tệp • $sizeStr" else "Chạm để mở tệp",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DrivvoColors.TextSecondary
+                            )
+                        }
+                        IconButton(
+                            onClick = { receiptPath = null },
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "Xoá tệp",
+                                tint = DrivvoColors.TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }

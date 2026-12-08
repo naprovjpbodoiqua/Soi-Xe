@@ -359,6 +359,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _messages.emit("Đã xoá địa điểm \"${place.name}\"")
     }
 
+    fun addInspectionFile(path: String) = viewModelScope.launch {
+        val current = settingsStore.settingsFlow.first()
+        val updated = (current.inspectionFiles + path).distinct()
+        settingsStore.updateInspectionFiles(updated)
+        _messages.emit("Đã lưu tệp đăng kiểm")
+    }
+
+    fun removeInspectionFile(path: String) = viewModelScope.launch {
+        val current = settingsStore.settingsFlow.first()
+        val updated = current.inspectionFiles.filterNot { it == path }
+        settingsStore.updateInspectionFiles(updated)
+        runCatching { java.io.File(path).delete() }
+        _messages.emit("Đã xoá tệp đăng kiểm")
+    }
+
     fun exportBackupZip(uri: Uri) = viewModelScope.launch {
         val res = BackupManager.exportBackupZip(getApplication(), uri, dao, settingsStore)
         _messages.emit(if (res.isSuccess) "Đã sao lưu thành công!" else "Lỗi sao lưu: ${res.exceptionOrNull()?.message}")

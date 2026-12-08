@@ -24,7 +24,8 @@ data class CarSettings(
     val lastSyncedFuelLabel: String = "",
     val plateColor: String = "T",
     val inspectionStamp: String = "",
-    val vinLast6: String = ""
+    val vinLast6: String = "",
+    val inspectionFiles: List<String> = emptyList()
 )
 
 class SettingsStore(private val context: Context) {
@@ -42,6 +43,7 @@ class SettingsStore(private val context: Context) {
         val PLATE_COLOR = stringPreferencesKey("plate_color")
         val INSPECTION_STAMP = stringPreferencesKey("inspection_stamp")
         val VIN_LAST_6 = stringPreferencesKey("vin_last_6")
+        val INSPECTION_FILES = stringPreferencesKey("inspection_files")
     }
 
     val settingsFlow: Flow<CarSettings> = context.dataStore.data.map { prefs ->
@@ -57,7 +59,11 @@ class SettingsStore(private val context: Context) {
             lastSyncedFuelLabel = prefs[Keys.LAST_SYNCED_FUEL_LABEL] ?: "",
             plateColor = prefs[Keys.PLATE_COLOR] ?: "T",
             inspectionStamp = prefs[Keys.INSPECTION_STAMP] ?: "",
-            vinLast6 = prefs[Keys.VIN_LAST_6] ?: ""
+            vinLast6 = prefs[Keys.VIN_LAST_6] ?: "",
+            inspectionFiles = (prefs[Keys.INSPECTION_FILES] ?: "")
+                .split('\n')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
         )
     }
 
@@ -75,6 +81,13 @@ class SettingsStore(private val context: Context) {
             prefs[Keys.PLATE_COLOR] = settings.plateColor
             prefs[Keys.INSPECTION_STAMP] = settings.inspectionStamp
             prefs[Keys.VIN_LAST_6] = settings.vinLast6
+            prefs[Keys.INSPECTION_FILES] = settings.inspectionFiles.joinToString("\n")
+        }
+    }
+
+    suspend fun updateInspectionFiles(files: List<String>) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.INSPECTION_FILES] = files.joinToString("\n")
         }
     }
 

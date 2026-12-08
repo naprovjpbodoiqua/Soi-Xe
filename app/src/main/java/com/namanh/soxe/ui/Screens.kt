@@ -1,5 +1,7 @@
 package com.namanh.soxe.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -35,14 +37,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
@@ -53,6 +59,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -69,6 +76,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,12 +95,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import com.namanh.soxe.data.BackupManager
 import com.namanh.soxe.data.CarSettings
 import com.namanh.soxe.data.ExpenseCategoryEntity
 import com.namanh.soxe.data.ExpenseEntity
 import com.namanh.soxe.data.LocationHelper
 import com.namanh.soxe.data.RefuelEntity
 import com.namanh.soxe.data.SavedPlaceEntity
+import kotlinx.coroutines.launch
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -482,8 +494,8 @@ private fun TimelineItemCard(
                                         modifier = Modifier.size(28.dp)
                                     ) {
                                         Icon(
-                                            Icons.Default.Image,
-                                            contentDescription = "Xem hoá đơn",
+                                            imageVector = if (BackupManager.isImageFile(e.receiptImagePath)) Icons.Default.Image else Icons.Default.AttachFile,
+                                            contentDescription = "Xem tệp đính kèm",
                                             tint = DrivvoColors.BluePrimary,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -1107,10 +1119,16 @@ fun SettingsScreen(
     onDeleteCategory: (ExpenseCategoryEntity) -> Unit,
     onSaveSavedPlace: (SavedPlaceEntity) -> Unit,
     onDeleteSavedPlace: (SavedPlaceEntity) -> Unit,
+    onAddInspectionFile: (String) -> Unit,
+    onRemoveInspectionFile: (String) -> Unit,
+    onOpenAttachment: (String) -> Unit,
     onBackupDriveZip: () -> Unit,
     onRestoreDriveZip: () -> Unit,
     onExportCsv: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     var carName by remember(state.settings) { mutableStateOf(state.settings.carName) }
     var plate by remember(state.settings) { mutableStateOf(sanitizePlateRaw(state.settings.plate)) }
     var plateColor by remember(state.settings) { mutableStateOf(state.settings.plateColor) }
@@ -1121,6 +1139,30 @@ fun SettingsScreen(
     }
 
     var showInspectionLookup by remember { mutableStateOf(false) }
+
+    val inspectionFilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val saved = BackupManager.saveAttachmentFile(context, uri, prefix = "insp")
+                if (saved != null) onAddInspectionFile(saved)
+            }
+        }
+    }
+
+    var pendingInspCameraUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val inspectionCameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val uri = pendingInspCameraUri
+        if (success && uri != null) {
+            scope.launch {
+                val saved = BackupManager.saveReceiptImage(context, uri)
+                if (saved != null) onAddInspectionFile(saved)
+            }
+        }
+    }
 
     var newCategory by remember { mutableStateOf("") }
     var newCategoryColor by remember { mutableLongStateOf(CATEGORY_COLOR_PALETTE.first()) }
@@ -1273,7 +1315,7 @@ fun SettingsScreen(
                     SectionHeader(
                         icon = Icons.Default.VerifiedUser,
                         tint = DrivvoColors.BluePrimary,
-                        title = "Tra cứu đăng kiểm trực tuyến"
+                        title = "Tra cứu & Lưu trữ đăng kiểm"
                     )
                     Text(
                         "Tra cứu hạn đăng kiểm & giấy chứng nhận trực tiếp từ Cục Đăng kiểm VN (vr.org.vn) ngay trong app.",
@@ -1330,6 +1372,116 @@ fun SettingsScreen(
                         Icon(Icons.Default.VerifiedUser, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text("Tra cứu đăng kiểm ngay")
+                    }
+
+                    HorizontalDivider(color = DrivvoColors.Divider)
+
+                    Text(
+                        "Hồ sơ đăng kiểm đã lưu (PDF, ảnh, tệp...)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = DrivvoColors.TextSecondary
+                    )
+
+                    if (state.settings.inspectionFiles.isEmpty()) {
+                        Text(
+                            "Chưa có tệp nào. Bạn có thể lưu GCN đăng kiểm PDF, bảo hiểm hoặc ảnh chụp tem.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DrivvoColors.TextSecondary
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            state.settings.inspectionFiles.forEach { filePath ->
+                                val isImg = BackupManager.isImageFile(filePath)
+                                val isPdf = filePath.lowercase().endsWith(".pdf")
+                                val sizeText = remember(filePath) { BackupManager.formatFileSize(filePath) }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = DrivvoColors.Background,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { onOpenAttachment(filePath) }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = when {
+                                                isPdf -> Icons.Default.PictureAsPdf
+                                                isImg -> Icons.Default.Image
+                                                else -> Icons.Default.Description
+                                            },
+                                            contentDescription = null,
+                                            tint = when {
+                                                isPdf -> Color(0xFFDC2626)
+                                                isImg -> DrivvoColors.BluePrimary
+                                                else -> DrivvoColors.EfficiencyGreen
+                                            },
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                BackupManager.getDisplayFileName(filePath),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (sizeText.isNotEmpty()) {
+                                                Text(
+                                                    sizeText,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = DrivvoColors.TextSecondary
+                                                )
+                                            }
+                                        }
+                                        IconButton(
+                                            onClick = { onRemoveInspectionFile(filePath) },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Delete,
+                                                contentDescription = "Xoá tệp",
+                                                tint = DrivvoColors.TextSecondary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedButton(
+                            onClick = { inspectionFilePicker.launch(arrayOf("*/*")) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Thêm tệp / PDF", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        FilledTonalIconButton(
+                            onClick = {
+                                val tempFile = File(context.cacheDir, "insp_cam_${System.currentTimeMillis()}.jpg")
+                                val uri = FileProvider.getUriForFile(
+                                    context,
+                                    "${context.packageName}.fileprovider",
+                                    tempFile
+                                )
+                                pendingInspCameraUri = uri
+                                inspectionCameraLauncher.launch(uri)
+                            }
+                        ) {
+                            Icon(Icons.Default.CameraAlt, contentDescription = "Chụp ảnh đăng kiểm")
+                        }
                     }
                 }
             }
